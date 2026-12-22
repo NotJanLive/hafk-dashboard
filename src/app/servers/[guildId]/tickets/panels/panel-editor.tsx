@@ -15,7 +15,8 @@ import { type Choice, ChoiceGrid } from "@/components/ui/choice-grid";
 import { EmojiValue } from "@/components/ui/emoji-picker";
 import { Field, Input } from "@/components/ui/field";
 import type { Channel, MessagePayload, Role, TicketCategory, TicketPanel, TicketPanelStyle } from "@/lib/bot-api/types";
-import { cleanPayload } from "@/lib/embeds/payload";
+import { cleanPayload, payloadErrors } from "@/lib/embeds/payload";
+import { useValidation } from "@/lib/use-validation";
 import { cn } from "@/lib/utils";
 import { savePanel } from "../actions";
 
@@ -84,7 +85,16 @@ export function PanelEditor({
       return next;
     });
 
-  const save = () =>
+  const validation = useValidation({
+    channel: !channelId ? "Wähle den Kanal für das Panel aus." : undefined,
+    name: !name.trim() ? "Gib dem Panel einen Namen." : undefined,
+    categories: chosen.length === 0 ? "Wähle mindestens eine Kategorie aus." : undefined,
+    ...payloadErrors(payload),
+    content: undefined,
+  });
+
+  const save = () => {
+    if (!validation.check()) return;
     startTransition(async () => {
       const result = await savePanel(guildId, panel?.id ?? null, {
         name: name.trim(),
@@ -102,6 +112,7 @@ export function PanelEditor({
         toast.error(result.message, { description: result.errors?.join("\n") });
       }
     });
+  };
 
   if (categories.length === 0) {
     return (
@@ -125,7 +136,13 @@ export function PanelEditor({
           <CardHeader title="Grundlagen" />
           <CardBody className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Kanal" hint={panel ? "Beim Wechsel wird die alte Nachricht gelöscht." : undefined} custom>
+              <Field
+                label="Kanal"
+                hint={panel ? "Beim Wechsel wird die alte Nachricht gelöscht." : undefined}
+                custom
+                required
+                error={validation.error("channel")}
+              >
                 <ChannelSelect
                   channels={channels}
                   value={channelId}
@@ -137,7 +154,7 @@ export function PanelEditor({
                   }}
                 />
               </Field>
-              <Field label="Name (nur im Dashboard)">
+              <Field label="Name (nur im Dashboard)" required error={validation.error("name")}>
                 <Input
                   value={name}
                   onChange={(event) => setName(event.target.value)}
@@ -165,7 +182,12 @@ export function PanelEditor({
 
         <Card>
           <CardHeader title="Kategorien" description="Auswahl und Reihenfolge im Panel." />
-          <CardBody className="space-y-2">
+          <CardBody className="space-y-2" data-invalid={validation.error("categories") ? "true" : undefined}>
+            {validation.error("categories") && (
+              <p className="text-sm font-semibold text-danger" role="alert">
+                {validation.error("categories")}
+              </p>
+            )}
             {chosen.map((category, index) => (
               <div
                 key={category.id}
@@ -225,7 +247,7 @@ export function PanelEditor({
         <Card>
           <CardHeader title="Nachricht" actions={<JsonDialog payload={payload} onImport={setPayload} />} />
           <CardBody>
-            <MessageEditor value={payload} onChange={setPayload} />
+            <MessageEditor value={payload} onChange={setPayload} error={validation.error} />
           </CardBody>
         </Card>
 
@@ -233,7 +255,7 @@ export function PanelEditor({
           <Button type="button" variant="ghost" onClick={() => router.push(`/servers/${guildId}/tickets/panels`)}>
             Abbrechen
           </Button>
-          <Button type="button" onClick={save} disabled={pending || !channelId || !name.trim() || chosen.length === 0}>
+          <Button type="button" onClick={save} disabled={pending}>
             <Send />
             {pending ? "Wird gesendet…" : panel ? "Speichern & aktualisieren" : "Panel senden"}
           </Button>

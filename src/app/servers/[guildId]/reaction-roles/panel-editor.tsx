@@ -1,17 +1,6 @@
 "use client";
 
-import {
-  CheckCircle2,
-  List,
-  MousePointerClick,
-  Plus,
-  Repeat,
-  Save,
-  Send,
-  ShieldCheck,
-  SmilePlus,
-  Trash2,
-} from "lucide-react";
+import { CheckCircle2, List, MousePointerClick, Plus, Repeat, Save, Send, ShieldCheck, SmilePlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -24,6 +13,7 @@ import { ChannelSelect } from "@/components/ui/channel-select";
 import { type Choice, ChoiceGrid } from "@/components/ui/choice-grid";
 import { EmojiPicker } from "@/components/ui/emoji-picker";
 import { Field, Input } from "@/components/ui/field";
+import { RemoveButton } from "@/components/ui/remove-button";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { roleColor } from "@/lib/discord/cdn";
 import type {
@@ -37,7 +27,8 @@ import type {
   ReactionRoleType,
   Role,
 } from "@/lib/bot-api/types";
-import { cleanPayload, emptyEmbed } from "@/lib/embeds/payload";
+import { cleanPayload, emptyEmbed, payloadErrors } from "@/lib/embeds/payload";
+import { useValidation } from "@/lib/use-validation";
 import { cn } from "@/lib/utils";
 import { savePanel } from "./actions";
 
@@ -121,7 +112,29 @@ export function PanelEditor({
         ? { type, placeholder: mode === "UNIQUE" ? "Wähle eine Rolle" : "Wähle deine Rollen" }
         : { type, emojis: options.map((option) => option.emoji).filter((emoji): emoji is string => Boolean(emoji)) };
 
-  const save = () =>
+  const optionErrors: Record<string, string | undefined> = {};
+  const seenEmojis = new Set<string>();
+  options.forEach((option, index) => {
+    const emoji = option.emoji?.trim();
+    if (type === "SELECT" && !option.label?.trim())
+      optionErrors[`option.${index}.label`] = `Rolle ${index + 1} braucht eine Beschriftung.`;
+    if (type === "BUTTONS" && !option.label?.trim() && !emoji)
+      optionErrors[`option.${index}.label`] = `Button ${index + 1} braucht eine Beschriftung oder ein Emoji.`;
+    if (type === "REACTIONS" && !emoji) optionErrors[`option.${index}.emoji`] = `Rolle ${index + 1} braucht ein Emoji.`;
+    if (type === "REACTIONS" && emoji && seenEmojis.has(emoji))
+      optionErrors[`option.${index}.emoji`] = `Das Emoji von Rolle ${index + 1} kommt doppelt vor.`;
+    if (emoji) seenEmojis.add(emoji);
+  });
+  const validation = useValidation({
+    channel: !panel && !channelId ? "Wähle einen Kanal aus." : undefined,
+    options: options.length === 0 ? "Füge mindestens eine Rolle hinzu." : undefined,
+    ...optionErrors,
+    ...payloadErrors(payload),
+    content: undefined,
+  });
+
+  const save = () => {
+    if (!validation.check()) return;
     startTransition(async () => {
       const result = await savePanel(guildId, panel?.id ?? null, {
         channelId: panel ? null : channelId || null,
@@ -144,6 +157,7 @@ export function PanelEditor({
         toast.error(result.message, { description: result.errors?.join(" ") });
       }
     });
+  };
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -158,7 +172,7 @@ export function PanelEditor({
                   <p className="mt-2 font-semibold">#{panel.channelName ?? "unbekannt"}</p>
                 </div>
               ) : (
-                <Field label="Kanal" custom>
+                <Field label="Kanal" custom required error={validation.error("channel")}>
                   <ChannelSelect channels={channels} value={channelId} onChange={setChannelId} />
                 </Field>
               )}
@@ -187,7 +201,12 @@ export function PanelEditor({
             title={`Rollen (${options.length}/${maxOptions})`}
             description="Die Rolle des Bots muss in den Servereinstellungen über diesen Rollen stehen."
           />
-          <CardBody className="space-y-3">
+          <CardBody className="space-y-3" data-invalid={validation.error("options") ? "true" : undefined}>
+            {validation.error("options") && (
+              <p className="text-sm font-semibold text-danger" role="alert">
+                {validation.error("options")}
+              </p>
+            )}
             {options.map((option, index) => (
               <div key={index} className="grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-2">
                 <Field label="Rolle" custom>
@@ -205,7 +224,12 @@ export function PanelEditor({
                     }))}
                   />
                 </Field>
-                <Field label="Emoji" custom>
+                <Field
+                  label="Emoji"
+                  custom
+                  required={type === "REACTIONS"}
+                  error={validation.error(`option.${index}.emoji`)}
+                >
                   <EmojiPicker
                     value={option.emoji}
                     onChange={(emoji) => setOption(index, { emoji })}
@@ -215,7 +239,11 @@ export function PanelEditor({
                   />
                 </Field>
                 {type !== "REACTIONS" && (
-                  <Field label="Beschriftung">
+                  <Field
+                    label="Beschriftung"
+                    required={type === "SELECT"}
+                    error={validation.error(`option.${index}.label`)}
+                  >
                     <Input
                       value={option.label ?? ""}
                       onChange={(event) => setOption(index, { label: event.target.value })}
@@ -254,15 +282,15 @@ export function PanelEditor({
                   </div>
                 )}
                 <div className="flex items-end justify-end sm:col-span-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setOptions(options.filter((_, i) => i !== index))}
+                  <RemoveButton
+                    label="Rolle entfernen"
+                    title={`${roles.find((role) => role.id === option.roleId)?.name ?? "Rolle"} aus dem Panel entfernen?`}
+                    description="Die Rolle selbst bleibt auf dem Server bestehen."
+                    confirmLabel="Entfernen"
+                    onRemove={() => setOptions(options.filter((_, i) => i !== index))}
                   >
-                    <Trash2 />
                     Entfernen
-                  </Button>
+                  </RemoveButton>
                 </div>
               </div>
             ))}
@@ -276,7 +304,7 @@ export function PanelEditor({
         <Card>
           <CardHeader title="Nachricht" description="Text und Embeds über den Buttons, dem Menü oder den Reaktionen." />
           <CardBody>
-            <MessageEditor value={payload} onChange={setPayload} />
+            <MessageEditor value={payload} onChange={setPayload} error={validation.error} />
           </CardBody>
         </Card>
       </div>

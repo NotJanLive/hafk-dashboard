@@ -1,18 +1,19 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, ExternalLink, Lock, ScrollText, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, Lock, ScrollText, Search, Star } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
-import { PromptDialog } from "@/components/ui/dialog";
+import { DeleteButton } from "@/components/ui/delete-button";
+import { ConfirmDialog, Dialog, DialogBody, DialogFooter, PromptDialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/field";
 import { SelectMenu } from "@/components/ui/select-menu";
 import type { TicketPage, TicketSummary } from "@/lib/bot-api/types";
 import { cn, formatDateTime, formatRelative } from "@/lib/utils";
-import { closeTicket } from "./actions";
+import { closeTicket, deleteTicket } from "./actions";
 
 const FILTERS = [
   { value: "OPEN", label: "Offen" },
@@ -43,6 +44,16 @@ function StatusBadge({ ticket }: { ticket: TicketSummary }) {
   return <Badge tone="neutral">Geschlossen</Badge>;
 }
 
+function RatingStars({ stars }: { stars: number }) {
+  return (
+    <span className="inline-flex items-center gap-0.5" aria-label={`${stars} von 5 Sternen`}>
+      {[1, 2, 3, 4, 5].map((star) => (
+        <Star key={star} className={cn("size-3.5", star <= stars ? "fill-warning text-warning" : "text-faint/50")} />
+      ))}
+    </span>
+  );
+}
+
 export function TicketTable({
   guildId,
   page,
@@ -62,6 +73,8 @@ export function TicketTable({
   const pathname = usePathname();
   const [query, setQuery] = useState(search);
   const [closing, setClosing] = useState<TicketSummary | null>(null);
+  const [deleting, setDeleting] = useState<TicketSummary | null>(null);
+  const [feedback, setFeedback] = useState<TicketSummary | null>(null);
   const [pending, startTransition] = useTransition();
   const pages = Math.max(1, Math.ceil(page.total / page.pageSize));
 
@@ -101,6 +114,18 @@ export function TicketTable({
       }
     });
   };
+
+  const remove = (ticket: TicketSummary) =>
+    startTransition(async () => {
+      const result = await deleteTicket(guildId, ticket.id);
+      if (result.ok) {
+        toast.success(`Ticket #${ticket.number} samt Transkript gelöscht.`);
+        setDeleting(null);
+        router.refresh();
+      } else {
+        toast.error(result.message, { description: result.errors?.join(" ") });
+      }
+    });
 
   return (
     <Card>
@@ -159,6 +184,7 @@ export function TicketTable({
                 <th className="px-3 py-2.5 font-semibold">Erstellt von</th>
                 <th className="px-3 py-2.5 font-semibold">Bearbeitet von</th>
                 <th className="px-3 py-2.5 font-semibold">Status</th>
+                <th className="px-3 py-2.5 font-semibold">Bewertung</th>
                 <th className="px-3 py-2.5 font-semibold">Zeit</th>
                 <th className="px-6 py-2.5" />
               </tr>
@@ -196,6 +222,25 @@ export function TicketTable({
                   <td className="px-3 py-3">
                     <StatusBadge ticket={ticket} />
                   </td>
+                  <td className="px-3 py-3">
+                    {ticket.rating ? (
+                      <button
+                        type="button"
+                        onClick={() => setFeedback(ticket)}
+                        className="rounded-md px-1 py-0.5 text-left transition-colors hover:bg-surface-3"
+                        title={ticket.rating.comment ? "Feedback anzeigen" : "Details anzeigen"}
+                      >
+                        <RatingStars stars={ticket.rating.stars} />
+                        {ticket.rating.comment && (
+                          <span className="mt-0.5 block max-w-36 truncate text-xs text-faint">
+                            „{ticket.rating.comment}“
+                          </span>
+                        )}
+                      </button>
+                    ) : (
+                      <span className="text-faint">–</span>
+                    )}
+                  </td>
                   <td className="px-3 py-3 text-muted" title={formatDateTime(ticket.closedAt ?? ticket.createdAt)}>
                     {ticket.closedAt
                       ? `Geschlossen ${formatRelative(ticket.closedAt)}`
@@ -228,10 +273,17 @@ export function TicketTable({
                         <ScrollText />
                         Transkript
                       </a>
-                      {ticket.status === "OPEN" && (
+                      {ticket.status === "OPEN" ? (
                         <Button type="button" variant="danger" size="sm" onClick={() => setClosing(ticket)}>
                           <Lock />
                         </Button>
+                      ) : (
+                        <DeleteButton
+                          label="Ticket und Transkript löschen"
+                          disabled={pending}
+                          onAsk={() => setDeleting(ticket)}
+                          onDirect={() => remove(ticket)}
+                        />
                       )}
                     </div>
                   </td>
@@ -269,6 +321,68 @@ export function TicketTable({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={deleting !== null}
+        onClose={() => setDeleting(null)}
+        title={deleting ? `Ticket #${deleting.number} löschen?` : "Ticket löschen?"}
+        description="Das Ticket wird samt Transkript, Dateien und Bewertung endgültig gelöscht. Das lässt sich nicht rückgängig machen."
+        confirmLabel="Endgültig löschen"
+        danger
+        pending={pending}
+        onConfirm={() => deleting && remove(deleting)}
+      />
+
+      <Dialog
+        open={feedback !== null}
+        onClose={() => setFeedback(null)}
+        title={feedback ? `Bewertung zu Ticket #${feedback.number}` : "Bewertung"}
+        description={
+          feedback ? `${feedback.category} · von ${feedback.creator.name ?? feedback.creator.id}` : undefined
+        }
+      >
+        {feedback?.rating && (
+          <>
+            <DialogBody className="space-y-4">
+              <div className="flex items-center gap-3">
+                <RatingStars stars={feedback.rating.stars} />
+                <span className="text-sm text-muted">{formatDateTime(feedback.rating.createdAt)}</span>
+              </div>
+              <div>
+                <p className="mb-1 text-[13px] font-semibold text-muted">Bewertet wurde</p>
+                {feedback.rating.supporter ? (
+                  <span className="flex items-center gap-2">
+                    <Avatar url={feedback.rating.supporter.avatarUrl} />
+                    {feedback.rating.supporter.name ?? feedback.rating.supporter.id}
+                  </span>
+                ) : (
+                  <span className="text-sm">Allgemein (kein Bearbeiter)</span>
+                )}
+              </div>
+              <div>
+                <p className="mb-1 text-[13px] font-semibold text-muted">Feedback</p>
+                <p className="rounded-xl bg-surface-2 px-4 py-3 text-sm whitespace-pre-wrap">
+                  {feedback.rating.comment ?? "Kein Kommentar hinterlassen."}
+                </p>
+              </div>
+            </DialogBody>
+            <DialogFooter>
+              <a
+                href={`/transcripts/${feedback.uuid}`}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonClasses({ variant: "secondary" })}
+              >
+                <ScrollText />
+                Transkript
+              </a>
+              <Button type="button" onClick={() => setFeedback(null)}>
+                Schließen
+              </Button>
+            </DialogFooter>
+          </>
+        )}
+      </Dialog>
 
       <PromptDialog
         open={closing !== null}

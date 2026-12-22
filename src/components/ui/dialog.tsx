@@ -84,6 +84,7 @@ function PromptForm({
   maxLength,
   confirmLabel,
   pending,
+  error,
   onCancel,
   onSubmit,
 }: {
@@ -93,6 +94,7 @@ function PromptForm({
   maxLength?: number;
   confirmLabel: string;
   pending?: boolean;
+  error?: string | null;
   onCancel: () => void;
   onSubmit: (value: string) => void;
 }) {
@@ -112,8 +114,14 @@ function PromptForm({
             onChange={(event) => setValue(event.target.value)}
             placeholder={placeholder}
             maxLength={maxLength}
+            data-invalid={error ? "true" : undefined}
           />
         </label>
+        {error && (
+          <p className="mt-2 text-sm font-semibold text-danger" role="alert">
+            {error}
+          </p>
+        )}
       </DialogBody>
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onCancel}>
@@ -138,6 +146,7 @@ export function PromptDialog({
   maxLength,
   confirmLabel,
   pending,
+  error,
   onSubmit,
 }: {
   open: boolean;
@@ -150,6 +159,7 @@ export function PromptDialog({
   maxLength?: number;
   confirmLabel: string;
   pending?: boolean;
+  error?: string | null;
   onSubmit: (value: string) => void;
 }) {
   return (
@@ -161,6 +171,7 @@ export function PromptDialog({
         maxLength={maxLength}
         confirmLabel={confirmLabel}
         pending={pending}
+        error={error}
         onCancel={onClose}
         onSubmit={onSubmit}
       />

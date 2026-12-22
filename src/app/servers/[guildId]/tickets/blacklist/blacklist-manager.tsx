@@ -1,17 +1,19 @@
 "use client";
 
-import { Ban, Shield, Trash2, User } from "lucide-react";
+import { Ban, Shield, User } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardFooter, CardHeader } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/field";
+import { RemoveButton } from "@/components/ui/remove-button";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { TargetPicker } from "@/components/ui/target-picker";
 import type { AccessTarget, BlacklistEntry, Role } from "@/lib/bot-api/types";
 import { roleColor } from "@/lib/discord/cdn";
 import { formatDateTime } from "@/lib/utils";
+import { useValidation } from "@/lib/use-validation";
 import { addBlacklist, removeBlacklist, searchMembers } from "../actions";
 
 const DURATIONS = [
@@ -38,7 +40,12 @@ export function BlacklistManager({
   const [days, setDays] = useState("");
   const [pending, startTransition] = useTransition();
 
-  const add = () =>
+  const validation = useValidation({
+    targets: targets.length === 0 ? "Wähle mindestens eine Person oder Rolle aus." : undefined,
+  });
+
+  const add = () => {
+    if (!validation.check()) return;
     startTransition(async () => {
       for (const target of targets) {
         const result = await addBlacklist(guildId, {
@@ -57,6 +64,7 @@ export function BlacklistManager({
       setReason("");
       router.refresh();
     });
+  };
 
   const remove = (entry: BlacklistEntry) =>
     startTransition(async () => {
@@ -77,14 +85,16 @@ export function BlacklistManager({
           description="Gesperrte Personen und Mitglieder gesperrter Rollen können keine Tickets mehr öffnen. In Discord geht das auch mit /ticket blacklist."
         />
         <CardBody className="space-y-4">
-          <TargetPicker
-            guildId={guildId}
-            roles={roles}
-            value={targets}
-            onChange={setTargets}
-            max={10}
-            search={searchMembers}
-          />
+          <Field label="Personen oder Rollen" custom required error={validation.error("targets")}>
+            <TargetPicker
+              guildId={guildId}
+              roles={roles}
+              value={targets}
+              onChange={setTargets}
+              max={10}
+              search={searchMembers}
+            />
+          </Field>
           <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <Field label="Grund (optional)" count={reason.length} max={500}>
               <Input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} />
@@ -95,7 +105,7 @@ export function BlacklistManager({
           </div>
         </CardBody>
         <CardFooter>
-          <Button type="button" variant="danger" onClick={add} disabled={targets.length === 0 || pending}>
+          <Button type="button" variant="danger" onClick={add} disabled={pending}>
             <Ban />
             Sperren
           </Button>
@@ -133,10 +143,16 @@ export function BlacklistManager({
                     {entry.createdBy?.name && ` · von ${entry.createdBy.name}`}
                   </p>
                 </div>
-                <Button type="button" variant="ghost" size="sm" onClick={() => remove(entry)} disabled={pending}>
-                  <Trash2 />
+                <RemoveButton
+                  label="Sperre aufheben"
+                  title="Sperre aufheben?"
+                  description="Danach können wieder Tickets geöffnet werden."
+                  confirmLabel="Aufheben"
+                  disabled={pending}
+                  onRemove={() => remove(entry)}
+                >
                   Aufheben
-                </Button>
+                </RemoveButton>
               </div>
             );
           })}

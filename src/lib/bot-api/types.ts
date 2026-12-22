@@ -48,12 +48,16 @@ export type Role = {
   managed: boolean;
 };
 
+export type AccessLevel = "NONE" | "VIEW" | "EDIT";
+export type PermissionModule = "embeds" | "reaction-roles" | "tickets" | "polls" | "welcome" | "audit-log";
+
 export type GuildDetail = {
   id: string;
   name: string;
   iconUrl: string | null;
   memberCount: number;
   grant: Grant;
+  permissions: Record<PermissionModule, AccessLevel>;
   bot: { highestRolePosition: number; permissions: string[] };
   channels: Channel[];
   roles: Role[];
@@ -64,14 +68,36 @@ export type Settings = {
   setupCompleted: boolean;
 };
 
+export type UserRef = { name: string | null; avatarUrl: string | null };
+
 export type AuditEntry = {
   id: string;
   userId: string;
   userName: string | null;
+  userAvatarUrl: string | null;
   source: "DISCORD" | "DASHBOARD";
   action: string;
   summary: string;
+  users: Record<string, UserRef>;
   createdAt: string;
+};
+
+export type RolePermissions = { roleId: string; modules: Record<PermissionModule, AccessLevel> };
+export type DashboardPermissions = { modules: PermissionModule[]; roles: RolePermissions[] };
+
+export type DiscordThread = { id: string; name: string; archived: boolean; locked: boolean };
+
+export type WelcomeSettings = {
+  enabled: boolean;
+  channelId: string | null;
+  payload: MessagePayload | null;
+  dmEnabled: boolean;
+  dmPayload: MessagePayload | null;
+  leaveEnabled: boolean;
+  leaveChannelId: string | null;
+  leavePayload: MessagePayload | null;
+  ignoreBots: boolean;
+  roleIds: string[];
 };
 
 export type EmbedAuthor = { name?: string; url?: string; icon_url?: string };
@@ -107,7 +133,16 @@ export type SentMessage = {
   jumpUrl: string;
 };
 
-export type EmbedTemplate = { id: string; name: string; payload: MessagePayload; updatedAt: string };
+export type EmbedTemplate = {
+  id: string;
+  name: string;
+  payload: MessagePayload;
+  shared: boolean;
+  createdBy: string;
+  createdByName: string | null;
+  own: boolean;
+  updatedAt: string;
+};
 
 export type ReactionRoleType = "BUTTONS" | "SELECT" | "REACTIONS";
 export type ReactionRoleMode = "NORMAL" | "UNIQUE" | "VERIFY";
@@ -241,6 +276,9 @@ export type TicketSettings = {
   dmOnClose: boolean;
   creatorTranscript: boolean;
   retentionDays: number | null;
+  inactivityHours: number | null;
+  inactivityCloseHours: number | null;
+  inactivityMessage: string | null;
   staff: AccessTarget[];
   transcriptViewers: AccessTarget[];
 };
@@ -340,11 +378,17 @@ export type TicketSummary = {
   closeReason: string | null;
   applicationState: "PENDING" | "ACCEPTED" | "DENIED" | null;
   answers: TicketAnswer[];
+  rating: TicketRating | null;
 };
+
+export type TicketRating = { stars: number; comment: string | null; supporter: TicketUser | null; createdAt: string };
+
+export type StatsPeriod = "7" | "30" | "90" | "365" | "all";
 
 export type TicketPage = { tickets: TicketSummary[]; total: number; page: number; pageSize: number };
 
 export type TicketStats = {
+  period: StatsPeriod;
   open: number;
   closed: number;
   openedLast7Days: number;
@@ -353,6 +397,8 @@ export type TicketStats = {
   averageResolutionMinutes: number | null;
   ratingAverage: number | null;
   ratings: number;
+  generalRatingAverage: number | null;
+  generalRatings: number;
   categories: { categoryId: string | null; name: string; total: number; open: number }[];
   supporters: {
     user: TicketUser;

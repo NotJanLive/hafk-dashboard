@@ -1,8 +1,20 @@
-import type { Channel, Role } from "@/lib/bot-api/types";
+import type { Channel, Role, UserRef } from "@/lib/bot-api/types";
 import { roleColor } from "@/lib/discord/cdn";
 import { parseMentions } from "@/lib/discord/mentions";
+import { CopyId } from "./copy-id";
+import { UserChip } from "./user-chip";
 
-export function MentionText({ text, channels, roles }: { text: string; channels: Channel[]; roles: Role[] }) {
+export function MentionText({
+  text,
+  channels,
+  roles,
+  users = {},
+}: {
+  text: string;
+  channels: Channel[];
+  roles: Role[];
+  users?: Record<string, UserRef>;
+}) {
   return (
     <>
       {parseMentions(text).map((token, index) => {
@@ -30,12 +42,16 @@ export function MentionText({ text, channels, roles }: { text: string; channels:
               </span>
             );
           }
-          case "user":
+          case "user": {
+            const user = users[token.id];
+            if (user?.name) return <UserChip key={index} id={token.id} user={user} />;
             return (
-              <span key={index} className="rounded bg-surface-3 px-1 font-mono text-[0.9em]">
-                @{token.id}
+              <span key={index} className="inline-flex items-center align-bottom">
+                <span className="rounded bg-surface-3 px-1 font-mono text-[0.9em]">@{token.id}</span>
+                <CopyId id={token.id} />
               </span>
             );
+          }
         }
       })}
     </>

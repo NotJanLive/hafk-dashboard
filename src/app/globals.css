@@ -62,6 +62,12 @@
   ::selection {
     background: var(--primary-soft);
   }
+
+  [data-invalid="true"] [data-control],
+  [data-control][data-invalid="true"] {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 3px var(--danger-soft);
+  }
 }
 
 @utility brand-glow {

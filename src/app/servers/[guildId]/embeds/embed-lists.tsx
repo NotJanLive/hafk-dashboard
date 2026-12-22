@@ -1,11 +1,13 @@
 "use client";
 
-import { ArrowUpRight, Pencil, Send, Trash2 } from "lucide-react";
+import { ArrowUpRight, Globe, Lock, Pencil, Send } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Button, buttonClasses } from "@/components/ui/button";
+import { buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { DeleteButton } from "@/components/ui/delete-button";
+import { DeleteMessageDialog } from "@/components/ui/delete-message-dialog";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import type { EmbedTemplate, SentMessage } from "@/lib/bot-api/types";
 import { colorToHex } from "@/lib/embeds/payload";
@@ -22,12 +24,12 @@ function ColorDot({ color }: { color: number | undefined }) {
 
 function useAction() {
   const [pending, startTransition] = useTransition();
-  const run = (action: () => Promise<ActionResult>, success: string, onSuccess?: () => void) =>
+  const run = (action: () => Promise<ActionResult>, success: string, onDone?: () => void) =>
     startTransition(async () => {
       const result = await action();
+      onDone?.();
       if (result.ok) {
         toast.success(success);
-        onSuccess?.();
       } else {
         toast.error(result.message, { description: result.errors?.join(" ") });
       }
@@ -36,8 +38,14 @@ function useAction() {
 }
 
 export function SentList({ guildId, messages }: { guildId: string; messages: SentMessage[] }) {
-  const [confirming, setConfirming] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<SentMessage | null>(null);
   const { pending, run } = useAction();
+  const remove = (message: SentMessage, inDiscord: boolean) =>
+    run(
+      () => deleteSentEmbed(guildId, message.id, inDiscord),
+      inDiscord ? "Nachricht gelöscht." : "Aus der Liste entfernt.",
+      () => setConfirming(null),
+    );
   if (messages.length === 0) {
     return (
       <Empty>Noch keine Embeds gesendet. Erstelle dein erstes über „Neues Embed“ oder mit /embed in Discord.</Empty>
@@ -45,6 +53,16 @@ export function SentList({ guildId, messages }: { guildId: string; messages: Sen
   }
   return (
     <Card>
+      <DeleteMessageDialog
+        open={confirming !== null}
+        onClose={() => setConfirming(null)}
+        title="Embed löschen?"
+        description={confirming ? `„${confirming.label}“ in #${confirming.channelName ?? "gelöschter Kanal"}` : ""}
+        hint="Soll die Nachricht auch in Discord gelöscht werden? Wenn du sie nur aus der Liste entfernst, bleibt sie in Discord stehen, lässt sich aber nicht mehr bearbeiten."
+        keepLabel="Nur aus Liste"
+        pending={pending}
+        onDelete={(inDiscord) => confirming && remove(confirming, inDiscord)}
+      />
       <ul className="divide-y divide-border">
         {messages.map((message) => (
           <li key={message.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
@@ -55,52 +73,30 @@ export function SentList({ guildId, messages }: { guildId: string; messages: Sen
                 #{message.channelName ?? "gelöschter Kanal"} · {formatRelative(message.updatedAt)} geändert
               </p>
             </div>
-            {confirming === message.id ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm text-muted">Löschen?</span>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  disabled={pending}
-                  onClick={() => run(() => deleteSentEmbed(guildId, message.id, true), "Nachricht gelöscht.")}
-                >
-                  Auch in Discord
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={pending}
-                  onClick={() => run(() => deleteSentEmbed(guildId, message.id, false), "Aus der Liste entfernt.")}
-                >
-                  Nur aus Liste
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>
-                  Abbrechen
-                </Button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1">
-                <a
-                  href={message.jumpUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={buttonClasses({ variant: "ghost", size: "sm" })}
-                >
-                  <ArrowUpRight />
-                  <span className="hidden sm:inline">Discord</span>
-                </a>
-                <Link
-                  href={`/servers/${guildId}/embeds/messages/${message.id}`}
-                  className={buttonClasses({ variant: "secondary", size: "sm" })}
-                >
-                  <Pencil />
-                  Bearbeiten
-                </Link>
-                <Button size="sm" variant="ghost" onClick={() => setConfirming(message.id)} aria-label="Löschen">
-                  <Trash2 />
-                </Button>
-              </div>
-            )}
+            <div className="flex items-center gap-1">
+              <a
+                href={message.jumpUrl}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonClasses({ variant: "ghost", size: "sm" })}
+              >
+                <ArrowUpRight />
+                <span className="hidden sm:inline">Discord</span>
+              </a>
+              <Link
+                href={`/servers/${guildId}/embeds/messages/${message.id}`}
+                className={buttonClasses({ variant: "secondary", size: "sm" })}
+              >
+                <Pencil />
+                Bearbeiten
+              </Link>
+              <DeleteButton
+                label="Löschen"
+                disabled={pending}
+                onAsk={() => setConfirming(message)}
+                onDirect={() => remove(message, true)}
+              />
+            </div>
           </li>
         ))}
       </ul>
@@ -137,8 +133,16 @@ export function TemplateList({ guildId, templates }: { guildId: string; template
         <Card key={template.id} className="flex flex-col p-5">
           <div className="flex items-center gap-3">
             <ColorDot color={template.payload.embeds?.[0]?.color} />
-            <h3 className="truncate font-bold">{template.name}</h3>
+            <h3 className="min-w-0 flex-1 truncate font-bold">{template.name}</h3>
+            <span
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-muted"
+              title={template.shared ? "Alle mit Zugriff sehen diese Vorlage" : "Nur du siehst diese Vorlage"}
+            >
+              {template.shared ? <Globe className="size-3" /> : <Lock className="size-3" />}
+              {template.shared ? "Global" : "Privat"}
+            </span>
           </div>
+          {!template.own && <p className="mt-1 text-xs text-faint">von {template.createdByName ?? "unbekannt"}</p>}
           <p className="mt-2 line-clamp-2 flex-1 text-sm text-muted">
             {template.payload.embeds?.[0]?.description || template.payload.content || "Ohne Beschreibung"}
           </p>
@@ -157,15 +161,14 @@ export function TemplateList({ guildId, templates }: { guildId: string; template
               <Pencil />
               Bearbeiten
             </Link>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={pending}
-              onClick={() => setDeleting(template)}
-              aria-label="Vorlage löschen"
-            >
-              <Trash2 />
-            </Button>
+            {(template.own || template.shared) && (
+              <DeleteButton
+                label="Vorlage löschen"
+                disabled={pending}
+                onAsk={() => setDeleting(template)}
+                onDirect={() => run(() => deleteTemplate(guildId, template.id), "Vorlage gelöscht.")}
+              />
+            )}
           </div>
         </Card>
       ))}

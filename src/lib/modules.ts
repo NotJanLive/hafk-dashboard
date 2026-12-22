@@ -1,5 +1,6 @@
 import {
   Gamepad2,
+  HandHeart,
   type LucideIcon,
   MessageSquareText,
   Mic,
@@ -59,6 +60,14 @@ export const MODULES: ModuleInfo[] = [
     description: "Abstimmungen, anonym oder öffentlich, mit Live-Ergebnis oder Überraschung am Ende",
     icon: Vote,
     tint: "bg-violet-500/15 text-violet-400",
+    available: true,
+  },
+  {
+    id: "welcome",
+    name: "Begrüßung",
+    description: "Neue Mitglieder begrüßen, per DM willkommen heißen und automatisch Rollen vergeben",
+    icon: HandHeart,
+    tint: "bg-teal-500/15 text-teal-400",
     available: true,
   },
   {

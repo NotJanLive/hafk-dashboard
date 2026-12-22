@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, EyeOff, Lock, Plus, Radio, Send, Trash2, Users } from "lucide-react";
+import { Eye, EyeOff, Lock, Plus, Radio, Send, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -10,12 +10,15 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { ChannelSelect } from "@/components/ui/channel-select";
 import { type Choice, ChoiceGrid } from "@/components/ui/choice-grid";
 import { EmojiPicker } from "@/components/ui/emoji-picker";
-import { Field, Input, Textarea } from "@/components/ui/field";
+import { MarkdownTextarea } from "@/components/embeds/markdown-textarea";
+import { Field, Input } from "@/components/ui/field";
 import { RolePicker } from "@/components/ui/role-picker";
+import { RemoveButton } from "@/components/ui/remove-button";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { Switch } from "@/components/ui/switch";
 import type { Channel, GuildEmoji, MessagePayload, PollVisibility, Role } from "@/lib/bot-api/types";
 import { roleColor } from "@/lib/discord/cdn";
+import { useValidation } from "@/lib/use-validation";
 import { createPoll } from "./actions";
 import { optionEmoji } from "./poll-results";
 
@@ -149,7 +152,22 @@ export function PollEditor({
     ],
   };
 
-  const submit = () =>
+  const optionErrors: Record<string, string | undefined> = {};
+  const seen = new Set<string>();
+  options.forEach((option, index) => {
+    const label = option.label.trim().toLowerCase();
+    if (!label) optionErrors[`option.${index}`] = `Antwort ${index + 1} ist leer.`;
+    else if (seen.has(label)) optionErrors[`option.${index}`] = `Antwort ${index + 1} kommt doppelt vor.`;
+    seen.add(label);
+  });
+  const validation = useValidation({
+    channel: !channelId ? "Wähle einen Kanal aus." : undefined,
+    question: !question.trim() ? "Die Umfrage braucht eine Frage." : undefined,
+    ...optionErrors,
+  });
+
+  const submit = () => {
+    if (!validation.check()) return;
     startTransition(async () => {
       const result = await createPoll(guildId, {
         channelId,
@@ -172,6 +190,7 @@ export function PollEditor({
         toast.error(result.message, { description: result.errors?.join(" ") });
       }
     });
+  };
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -179,10 +198,10 @@ export function PollEditor({
         <Card>
           <CardHeader title="Frage" />
           <CardBody className="space-y-5">
-            <Field label="Kanal" custom>
+            <Field label="Kanal" custom required error={validation.error("channel")}>
               <ChannelSelect channels={channels} value={channelId} onChange={setChannelId} />
             </Field>
-            <Field label="Frage" count={question.length} max={256}>
+            <Field label="Frage" count={question.length} max={256} required error={validation.error("question")}>
               <Input
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
@@ -190,12 +209,13 @@ export function PollEditor({
                 placeholder="z. B. Was spielen wir am Freitag?"
               />
             </Field>
-            <Field label="Beschreibung (optional)" count={description.length} max={1000}>
-              <Textarea
+            <Field label="Beschreibung (optional)" count={description.length} max={1000} custom>
+              <MarkdownTextarea
                 value={description}
-                onChange={(event) => setDescription(event.target.value)}
+                onChange={setDescription}
                 maxLength={1000}
                 placeholder="Zusätzliche Infos, Markdown wird unterstützt"
+                aria-label="Beschreibung"
               />
             </Field>
           </CardBody>
@@ -208,31 +228,36 @@ export function PollEditor({
           />
           <CardBody className="space-y-3">
             {options.map((option, index) => (
-              <div key={index} className="flex items-center gap-2">
-                <EmojiPicker
-                  value={option.emoji}
-                  onChange={(emoji) => setOption(index, { emoji })}
-                  serverEmojis={emojis}
-                  guild={guildInfo}
-                  compact
-                />
-                <Input
-                  value={option.label}
-                  onChange={(event) => setOption(index, { label: event.target.value })}
-                  maxLength={80}
-                  placeholder={`Antwort ${index + 1}`}
-                  aria-label={`Antwort ${index + 1}`}
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setOptions(options.filter((_, i) => i !== index))}
-                  disabled={options.length <= 2}
-                  aria-label={`Antwort ${index + 1} entfernen`}
-                >
-                  <Trash2 />
-                </Button>
+              <div key={index} className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <EmojiPicker
+                    value={option.emoji}
+                    onChange={(emoji) => setOption(index, { emoji })}
+                    serverEmojis={emojis}
+                    guild={guildInfo}
+                    compact
+                  />
+                  <Input
+                    data-invalid={validation.error(`option.${index}`) ? "true" : undefined}
+                    value={option.label}
+                    onChange={(event) => setOption(index, { label: event.target.value })}
+                    maxLength={80}
+                    placeholder={`Antwort ${index + 1}`}
+                    aria-label={`Antwort ${index + 1}`}
+                  />
+                  <RemoveButton
+                    label={`Antwort ${index + 1} entfernen`}
+                    title={`Antwort ${index + 1} entfernen?`}
+                    confirmLabel="Entfernen"
+                    disabled={options.length <= 2}
+                    onRemove={() => setOptions(options.filter((_, i) => i !== index))}
+                  />
+                </div>
+                {validation.error(`option.${index}`) && (
+                  <p className="pl-12 text-xs font-semibold text-danger" role="alert">
+                    {validation.error(`option.${index}`)}
+                  </p>
+                )}
               </div>
             ))}
             <Button
@@ -329,7 +354,7 @@ export function PollEditor({
       <div className="space-y-4 xl:sticky xl:top-24 xl:self-start">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-bold tracking-wide text-faint uppercase">Vorschau</p>
-          <Button type="button" onClick={submit} disabled={pending || !channelId}>
+          <Button type="button" onClick={submit} disabled={pending}>
             <Send />
             {pending ? "Bitte warten…" : "Umfrage starten"}
           </Button>

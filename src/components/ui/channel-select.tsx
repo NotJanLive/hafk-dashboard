@@ -14,6 +14,7 @@ import { SelectMenu, type SelectMenuOption } from "@/components/ui/select-menu";
 import type { Channel, Role } from "@/lib/bot-api/types";
 
 const SENDABLE = new Set(["text", "news"]);
+const FORUMS = new Set(["forum", "media"]);
 const CREATE = "__create__";
 
 export type Visibility = "PUBLIC" | "READ_ONLY" | "PRIVATE";
@@ -172,6 +173,7 @@ export function ChannelSelect({
   placeholder = "Kanal auswählen",
   roles,
   createDefaults,
+  includeForums = false,
 }: {
   channels: Channel[];
   value: string;
@@ -179,15 +181,18 @@ export function ChannelSelect({
   placeholder?: string;
   roles?: Role[];
   createDefaults?: CreateDefaults;
+  includeForums?: boolean;
 }) {
   const creation = useChannelCreation(channels, "text", onChange);
   const sorted = [...creation.all].sort((a, b) => a.position - b.position);
   const categories = sorted.filter((channel) => channel.type === "category");
-  const sendable = sorted.filter((channel) => SENDABLE.has(channel.type));
+  const sendable = sorted.filter(
+    (channel) => SENDABLE.has(channel.type) || (includeForums && FORUMS.has(channel.type)),
+  );
   const toOption = (channel: Channel, group?: string): SelectMenuOption => ({
     value: channel.id,
-    label: channel.name,
-    prefix: "#",
+    label: FORUMS.has(channel.type) ? `${channel.name} (Forum)` : channel.name,
+    prefix: FORUMS.has(channel.type) ? "▤" : "#",
     group,
   });
   const options = [

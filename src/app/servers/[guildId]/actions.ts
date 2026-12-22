@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { BotApiError, botApi } from "@/lib/bot-api/client";
-import type { Channel } from "@/lib/bot-api/types";
+import type { Channel, RolePermissions } from "@/lib/bot-api/types";
 import { requireGuild } from "@/lib/dal";
 
 export type FormState = {
@@ -99,6 +99,38 @@ export async function createDiscordChannel(
     return { ok: true, channel };
   } catch (error) {
     if (error instanceof BotApiError) return { ok: false, message: [error.message, ...error.details].join(" ") };
+    throw error;
+  }
+}
+
+const levelSchema = z.enum(["NONE", "VIEW", "EDIT"]);
+const permissionsSchema = z
+  .array(
+    z.object({
+      roleId: z.string().regex(/^\d{17,20}$/),
+      modules: z.object({
+        embeds: levelSchema,
+        "reaction-roles": levelSchema,
+        tickets: levelSchema,
+        polls: levelSchema,
+        welcome: levelSchema,
+        "audit-log": levelSchema,
+      }),
+    }),
+  )
+  .max(25);
+
+export async function savePermissions(guildId: string, roles: RolePermissions[]): Promise<FormState> {
+  if (!/^\d{17,20}$/.test(guildId)) return { status: "error", message: "Ungültiger Server." };
+  const parsed = permissionsSchema.safeParse(roles);
+  if (!parsed.success) return { status: "error", message: "Ungültige Rechte." };
+  const { user } = await requireGuild(guildId);
+  try {
+    await botApi.updatePermissions(guildId, user.id, parsed.data);
+    revalidatePath(`/servers/${guildId}`, "layout");
+    return { status: "success", message: "Rechte gespeichert." };
+  } catch (error) {
+    if (error instanceof BotApiError) return { status: "error", message: error.message, errors: error.details };
     throw error;
   }
 }

@@ -1,8 +1,45 @@
 import { Clock3, Inbox, MessageSquareReply, Star, TicketCheck, TrendingUp } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import type { TicketStats } from "@/lib/bot-api/types";
-import { formatNumber } from "@/lib/utils";
+import type { StatsPeriod, TicketStats } from "@/lib/bot-api/types";
+import { cn, formatNumber } from "@/lib/utils";
+
+const PERIODS: { value: StatsPeriod; label: string }[] = [
+  { value: "7", label: "7 Tage" },
+  { value: "30", label: "30 Tage" },
+  { value: "90", label: "90 Tage" },
+  { value: "365", label: "1 Jahr" },
+  { value: "all", label: "Gesamt" },
+];
+
+function PeriodSwitch({ current, base }: { current: StatsPeriod; base: string }) {
+  const hrefFor = (period: StatsPeriod) =>
+    period === "all" ? base.replace(/\?$/, "") : `${base}${base.endsWith("?") ? "" : "&"}period=${period}`;
+  return (
+    <div
+      className="flex w-fit max-w-full overflow-x-auto rounded-lg bg-surface-2 p-1"
+      role="tablist"
+      aria-label="Zeitraum"
+    >
+      {PERIODS.map((period) => (
+        <Link
+          key={period.value}
+          href={hrefFor(period.value)}
+          scroll={false}
+          role="tab"
+          aria-selected={current === period.value}
+          className={cn(
+            "flex h-7 shrink-0 items-center rounded-md px-2.5 text-xs font-semibold whitespace-nowrap text-muted transition-colors",
+            current === period.value && "bg-surface-3 text-text",
+          )}
+        >
+          {period.label}
+        </Link>
+      ))}
+    </div>
+  );
+}
 
 export function formatMinutes(minutes: number | null) {
   if (minutes === null) return "–";
@@ -45,7 +82,8 @@ function StatCard({
   );
 }
 
-export function TicketStatsView({ stats }: { stats: TicketStats }) {
+export function TicketStatsView({ stats, periodBase }: { stats: TicketStats; periodBase: string }) {
+  const periodLabel = PERIODS.find((period) => period.value === stats.period)?.label ?? "Gesamt";
   const max = Math.max(1, ...stats.days.map((day) => Math.max(day.opened, day.closed)));
   return (
     <div className="space-y-6">
@@ -67,7 +105,7 @@ export function TicketStatsView({ stats }: { stats: TicketStats }) {
         <StatCard icon={Clock3} label="Ø Bearbeitungszeit" value={formatMinutes(stats.averageResolutionMinutes)} />
         <StatCard
           icon={Star}
-          label="Ø Bewertung"
+          label={`Ø Bewertung · ${periodLabel}`}
           value={<Stars value={stats.ratingAverage} />}
           hint={`${formatNumber(stats.ratings)} Bewertungen`}
         />
@@ -113,9 +151,15 @@ export function TicketStatsView({ stats }: { stats: TicketStats }) {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card>
-          <CardHeader title="Team" description="Übernommene und geschlossene Tickets, Nachrichten und Bewertungen" />
+          <CardHeader
+            title="Team"
+            description={`Übernommene und geschlossene Tickets, Nachrichten und Bewertungen · ${periodLabel}`}
+          />
+          <div className="px-6 pt-4">
+            <PeriodSwitch current={stats.period} base={periodBase} />
+          </div>
           <CardBody className="px-0 pb-2">
-            {stats.supporters.length === 0 ? (
+            {stats.supporters.length === 0 && stats.generalRatings === 0 ? (
               <p className="px-6 pb-4 text-sm text-faint">Noch keine Daten.</p>
             ) : (
               <div className="overflow-x-auto">
@@ -153,6 +197,27 @@ export function TicketStatsView({ stats }: { stats: TicketStats }) {
                         </td>
                       </tr>
                     ))}
+                    {stats.generalRatings > 0 && (
+                      <tr className="border-t border-border bg-surface-2/40">
+                        <td className="px-6 py-2.5" colSpan={4}>
+                          <span className="flex items-center gap-2.5">
+                            <span className="flex size-7 items-center justify-center rounded-full bg-surface-3">
+                              <Star className="size-3.5 text-warning" />
+                            </span>
+                            <span>
+                              <span className="font-semibold">Allgemeine Bewertung</span>
+                              <span className="block text-xs text-faint">
+                                Tickets ohne Bearbeiter und ohne Antwort aus dem Team
+                              </span>
+                            </span>
+                          </span>
+                        </td>
+                        <td className="px-6 py-2.5 text-right">
+                          <Stars value={stats.generalRatingAverage} />
+                          <span className="ml-1 text-xs text-faint">({stats.generalRatings})</span>
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -161,24 +226,47 @@ export function TicketStatsView({ stats }: { stats: TicketStats }) {
         </Card>
 
         <Card>
-          <CardHeader title="Kategorien" description="Tickets pro Kategorie" />
+          <CardHeader title="Kategorien" description="Tickets pro Kategorie, offen und geschlossen" />
           <CardBody className="space-y-3">
             {stats.categories.length === 0 && <p className="text-sm text-faint">Noch keine Tickets.</p>}
             {stats.categories.map((category) => {
               const total = Math.max(1, stats.open + stats.closed);
+              const closed = category.total - category.open;
               return (
-                <div key={`${category.categoryId}-${category.name}`}>
-                  <div className="flex items-center justify-between text-sm">
+                <div
+                  key={`${category.categoryId}-${category.name}`}
+                  className={cn(
+                    "rounded-xl border px-3 py-2.5",
+                    category.open > 0 ? "border-warning/40 bg-warning/5" : "border-border",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-3 text-sm">
                     <span className="truncate font-semibold">{category.name}</span>
-                    <span className="text-xs text-muted tabular-nums">
-                      {category.total} · {category.open} offen
+                    <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums">
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold",
+                          category.open > 0 ? "bg-warning/15 text-warning" : "bg-surface-2 text-faint",
+                        )}
+                      >
+                        <span className={cn("size-1.5 rounded-full", category.open > 0 ? "bg-warning" : "bg-faint")} />
+                        {category.open} offen
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 font-semibold text-success">
+                        <span className="size-1.5 rounded-full bg-success" />
+                        {closed} geschlossen
+                      </span>
                     </span>
                   </div>
-                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-3">
+                  <div
+                    className="mt-2 flex h-2 overflow-hidden rounded-full bg-surface-3"
+                    style={{ width: `${Math.max(8, (category.total / total) * 100)}%` }}
+                  >
                     <div
-                      className="h-full rounded-full bg-primary"
-                      style={{ width: `${(category.total / total) * 100}%` }}
+                      className="h-full bg-warning"
+                      style={{ width: `${(category.open / Math.max(1, category.total)) * 100}%` }}
                     />
+                    <div className="h-full flex-1 bg-success/70" />
                   </div>
                 </div>
               );

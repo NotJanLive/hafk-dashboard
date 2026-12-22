@@ -110,6 +110,7 @@ export function SelectMenu({
       <button
         type="button"
         aria-haspopup="listbox"
+        data-control
         aria-expanded={open}
         aria-controls={listId}
         aria-label={ariaLabel}

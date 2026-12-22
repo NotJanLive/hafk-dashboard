@@ -1,12 +1,14 @@
 "use client";
 
-import { ArrowUpRight, Pencil, Trash2 } from "lucide-react";
+import { ArrowUpRight, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonClasses } from "@/components/ui/button";
+import { buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { DeleteButton } from "@/components/ui/delete-button";
+import { DeleteMessageDialog } from "@/components/ui/delete-message-dialog";
 import type { ReactionRolePanel, Role } from "@/lib/bot-api/types";
 import { roleColor } from "@/lib/discord/cdn";
 import { deletePanel } from "./actions";
@@ -15,7 +17,7 @@ const TYPE_LABELS = { BUTTONS: "Buttons", SELECT: "Auswahlmenü", REACTIONS: "Re
 const MODE_LABELS = { NORMAL: "Normal", UNIQUE: "Nur eine", VERIFY: "Bestätigen" } as const;
 
 export function PanelList({ guildId, panels, roles }: { guildId: string; panels: ReactionRolePanel[]; roles: Role[] }) {
-  const [confirming, setConfirming] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<ReactionRolePanel | null>(null);
   const [pending, startTransition] = useTransition();
 
   if (panels.length === 0) {
@@ -29,12 +31,22 @@ export function PanelList({ guildId, panels, roles }: { guildId: string; panels:
   const remove = (panelId: string, deleteMessage: boolean) =>
     startTransition(async () => {
       const result = await deletePanel(guildId, panelId, deleteMessage);
+      setConfirming(null);
       if (result.ok) toast.success("Panel gelöscht.");
       else toast.error(result.message, { description: result.errors?.join(" ") });
     });
 
   return (
     <div className="space-y-4">
+      <DeleteMessageDialog
+        open={confirming !== null}
+        onClose={() => setConfirming(null)}
+        title={`Panel „${confirming?.label ?? ""}“ löschen?`}
+        description="Das Panel wird endgültig gelöscht und funktioniert danach nicht mehr."
+        hint="Soll die Nachricht auch in Discord gelöscht werden?"
+        pending={pending}
+        onDelete={(deleteMessage) => confirming && remove(confirming.id, deleteMessage)}
+      />
       {panels.map((panel) => (
         <Card key={panel.id} className="p-5">
           <div className="flex flex-wrap items-start gap-4">
@@ -63,41 +75,30 @@ export function PanelList({ guildId, panels, roles }: { guildId: string; panels:
                 })}
               </div>
             </div>
-            {confirming === panel.id ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="danger" disabled={pending} onClick={() => remove(panel.id, true)}>
-                  Mit Nachricht löschen
-                </Button>
-                <Button size="sm" variant="secondary" disabled={pending} onClick={() => remove(panel.id, false)}>
-                  Nachricht behalten
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>
-                  Abbrechen
-                </Button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1">
-                <a
-                  href={panel.jumpUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={buttonClasses({ variant: "ghost", size: "sm" })}
-                >
-                  <ArrowUpRight />
-                  <span className="hidden sm:inline">Discord</span>
-                </a>
-                <Link
-                  href={`/servers/${guildId}/reaction-roles/${panel.id}`}
-                  className={buttonClasses({ variant: "secondary", size: "sm" })}
-                >
-                  <Pencil />
-                  Bearbeiten
-                </Link>
-                <Button size="sm" variant="ghost" onClick={() => setConfirming(panel.id)} aria-label="Panel löschen">
-                  <Trash2 />
-                </Button>
-              </div>
-            )}
+            <div className="flex items-center gap-1">
+              <a
+                href={panel.jumpUrl}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonClasses({ variant: "ghost", size: "sm" })}
+              >
+                <ArrowUpRight />
+                <span className="hidden sm:inline">Discord</span>
+              </a>
+              <Link
+                href={`/servers/${guildId}/reaction-roles/${panel.id}`}
+                className={buttonClasses({ variant: "secondary", size: "sm" })}
+              >
+                <Pencil />
+                Bearbeiten
+              </Link>
+              <DeleteButton
+                label="Panel löschen"
+                disabled={pending}
+                onAsk={() => setConfirming(panel)}
+                onDirect={() => remove(panel.id, true)}
+              />
+            </div>
           </div>
         </Card>
       ))}

@@ -32,7 +32,12 @@ export default async function TemplatePage(props: PageProps<"/servers/[guildId]/
       <EmbedWorkspace
         key={template?.updatedAt ?? "new"}
         guildId={guild.id}
-        mode={{ kind: "template", templateId: template?.id ?? null }}
+        mode={{
+          kind: "template",
+          templateId: template?.id ?? null,
+          shared: template?.shared ?? true,
+          own: template?.own ?? true,
+        }}
         channels={guild.channels}
         roles={guild.roles}
         bot={{ name: bot?.username ?? "HAFK-Bot", avatarUrl: bot?.avatarUrl ?? null }}

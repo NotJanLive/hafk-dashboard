@@ -4,6 +4,7 @@ import { ChevronsUpDown, History, House, type LucideIcon, Settings, Sparkles } f
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { GuildIcon } from "@/components/ui/guild-icon";
+import type { AccessLevel } from "@/lib/bot-api/types";
 import { MODULES } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 
@@ -12,17 +13,20 @@ type NavItem = { href: string; label: string; icon: LucideIcon };
 export function Sidebar({
   guild,
   setupCompleted,
+  permissions,
 }: {
   guild: { id: string; name: string; iconUrl: string | null };
   setupCompleted: boolean;
+  permissions?: Partial<Record<string, AccessLevel>>;
 }) {
+  const canSee = (moduleId: string) => (permissions?.[moduleId] ?? "EDIT") !== "NONE";
   const pathname = usePathname();
   const base = `/servers/${guild.id}`;
   const general: NavItem[] = setupCompleted
     ? [
         { href: base, label: "Übersicht", icon: House },
         { href: `${base}/settings`, label: "Einstellungen", icon: Settings },
-        { href: `${base}/audit-log`, label: "Änderungsprotokoll", icon: History },
+        ...(canSee("audit-log") ? [{ href: `${base}/audit-log`, label: "Änderungsprotokoll", icon: History }] : []),
       ]
     : [{ href: `${base}/setup`, label: "Einrichtung", icon: Sparkles }];
   const isActive = (href: string) => (href === base ? pathname === base : pathname.startsWith(href));
@@ -53,7 +57,7 @@ export function Sidebar({
 
           <p className="mt-8 mb-2 px-3 text-xs font-bold tracking-wide text-faint uppercase">Module</p>
           <ul className="space-y-1">
-            {MODULES.map((module) => (
+            {MODULES.filter((module) => canSee(module.id)).map((module) => (
               <li key={module.id}>
                 {module.available && setupCompleted ? (
                   <>
