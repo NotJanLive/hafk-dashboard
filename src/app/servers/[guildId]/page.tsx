@@ -7,6 +7,7 @@ import { GuildIcon } from "@/components/ui/guild-icon";
 import { botApi } from "@/lib/bot-api/client";
 import { missingBotPermissions } from "@/lib/discord/permissions";
 import { requireConfiguredGuild } from "@/lib/dal";
+import type { PermissionModule } from "@/lib/bot-api/types";
 import { MODULES } from "@/lib/modules";
 import { formatNumber } from "@/lib/utils";
 
@@ -14,7 +15,7 @@ export default async function OverviewPage(props: PageProps<"/servers/[guildId]"
   const { guildId } = await props.params;
   const { welcome } = await props.searchParams;
   const { user, guild } = await requireConfiguredGuild(guildId);
-  const audit = await botApi.auditLog(guild.id, user.id, 5);
+  const audit = await botApi.auditLog(guild.id, user.id, 5).catch(() => []);
 
   const missing = missingBotPermissions(guild.bot.permissions);
   const channelCount = guild.channels.filter((channel) => channel.type !== "category").length;
@@ -58,33 +59,35 @@ export default async function OverviewPage(props: PageProps<"/servers/[guildId]"
           <p className="mt-1 text-sm text-muted">Aktiviere die Funktionen, die du auf deinem Server nutzen willst.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {MODULES.map((module) => (
-            <Card
-              key={module.id}
-              className="relative flex flex-col p-5 transition-colors has-[a]:hover:border-border-strong"
-            >
-              <div className="flex items-start justify-between">
-                <span className={`flex size-11 items-center justify-center rounded-xl ${module.tint}`}>
-                  <module.icon className="size-5" />
-                </span>
-                {module.available && <Badge tone="success">Aktiv</Badge>}
-              </div>
-              <h3 className="mt-4 font-bold">{module.name}</h3>
-              <p className="mt-1 flex-1 text-sm leading-relaxed text-muted">{module.description}</p>
-              {module.available ? (
-                <Link
-                  href={`/servers/${guild.id}/${module.id}`}
-                  className="mt-4 text-sm font-semibold text-primary-hover after:absolute after:inset-0 hover:underline"
-                >
-                  Öffnen →
-                </Link>
-              ) : (
-                <div className="mt-4">
-                  <Badge>Bald verfügbar</Badge>
+          {MODULES.filter((module) => (guild.permissions?.[module.id as PermissionModule] ?? "EDIT") !== "NONE").map(
+            (module) => (
+              <Card
+                key={module.id}
+                className="relative flex flex-col p-5 transition-colors has-[a]:hover:border-border-strong"
+              >
+                <div className="flex items-start justify-between">
+                  <span className={`flex size-11 items-center justify-center rounded-xl ${module.tint}`}>
+                    <module.icon className="size-5" />
+                  </span>
+                  {module.available && <Badge tone="success">Aktiv</Badge>}
                 </div>
-              )}
-            </Card>
-          ))}
+                <h3 className="mt-4 font-bold">{module.name}</h3>
+                <p className="mt-1 flex-1 text-sm leading-relaxed text-muted">{module.description}</p>
+                {module.available ? (
+                  <Link
+                    href={`/servers/${guild.id}/${module.id}`}
+                    className="mt-4 text-sm font-semibold text-primary-hover after:absolute after:inset-0 hover:underline"
+                  >
+                    Öffnen →
+                  </Link>
+                ) : (
+                  <div className="mt-4">
+                    <Badge>Bald verfügbar</Badge>
+                  </div>
+                )}
+              </Card>
+            ),
+          )}
         </div>
       </section>
 

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { BotApiError, botApi } from "@/lib/bot-api/client";
-import type { MessagePayload } from "@/lib/bot-api/types";
+import type { DiscordThread, MessagePayload } from "@/lib/bot-api/types";
 import { requireGuild } from "@/lib/dal";
 
 export type ActionResult = { ok: true; id?: string } | { ok: false; message: string; errors?: string[] };
@@ -37,12 +37,22 @@ function parsePayload(value: MessagePayload): MessagePayload {
 
 export async function sendEmbed(
   guildId: string,
-  input: { channelId: string; label: string; payload: MessagePayload },
+  input: {
+    channelId: string;
+    threadId: string | null;
+    postTitle: string | null;
+    label: string;
+    payload: MessagePayload;
+  },
 ): Promise<ActionResult> {
   if (!snowflake.safeParse(input.channelId).success) return { ok: false, message: "Bitte wähle einen Kanal." };
+  if (input.threadId !== null && !snowflake.safeParse(input.threadId).success)
+    return { ok: false, message: "Ungültiger Thread." };
   return run(guildId, async (userId) => {
     const sent = await botApi.embeds.send(guildId, userId, {
       channelId: input.channelId,
+      threadId: input.threadId,
+      postTitle: input.postTitle?.trim().slice(0, 100) || null,
       label: input.label.trim() || null,
       payload: parsePayload(input.payload),
     });
@@ -76,17 +86,27 @@ export async function deleteSentEmbed(
 export async function saveTemplate(
   guildId: string,
   templateId: string | null,
-  input: { name: string; payload: MessagePayload },
+  input: { name: string; payload: MessagePayload; shared: boolean | null },
 ): Promise<ActionResult> {
   if (templateId !== null && !numericId.safeParse(templateId).success)
     return { ok: false, message: "Ungültige Vorlage." };
   return run(guildId, async (userId) => {
     const body = { name: input.name, payload: parsePayload(input.payload) };
     const saved = templateId
-      ? await botApi.embeds.updateTemplate(guildId, userId, templateId, body)
-      : await botApi.embeds.createTemplate(guildId, userId, body);
+      ? await botApi.embeds.updateTemplate(guildId, userId, templateId, { ...body, shared: input.shared })
+      : await botApi.embeds.createTemplate(guildId, userId, { ...body, shared: input.shared ?? true });
     return saved.id;
   });
+}
+
+export async function loadThreads(guildId: string, channelId: string): Promise<DiscordThread[]> {
+  if (!snowflake.safeParse(guildId).success || !snowflake.safeParse(channelId).success) return [];
+  const { user } = await requireGuild(guildId);
+  try {
+    return await botApi.embeds.threads(guildId, user.id, channelId);
+  } catch {
+    return [];
+  }
 }
 
 export async function deleteTemplate(guildId: string, templateId: string): Promise<ActionResult> {

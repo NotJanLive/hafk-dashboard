@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { CategorySelect } from "@/components/ui/channel-select";
 import { EmojiPicker } from "@/components/ui/emoji-picker";
-import { Field, Input, Textarea } from "@/components/ui/field";
+import { MarkdownTextarea } from "@/components/embeds/markdown-textarea";
+import { Field, Input } from "@/components/ui/field";
 import { RolePicker } from "@/components/ui/role-picker";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { Switch } from "@/components/ui/switch";
@@ -24,10 +25,12 @@ import type {
   TicketCategoryInput,
 } from "@/lib/bot-api/types";
 import { roleColor } from "@/lib/discord/cdn";
-import { cleanPayload } from "@/lib/embeds/payload";
+import { cleanPayload, payloadErrors } from "@/lib/embeds/payload";
+import { prefixed, useValidation } from "@/lib/use-validation";
 import { cn } from "@/lib/utils";
 import { saveCategory } from "../actions";
-import { FormBuilder } from "./form-builder";
+import { FormBuilder, formErrors } from "./form-builder";
+import { MAX_OPEN_LIMIT, OpenLimit, validOpenLimit } from "./open-limit";
 
 const STYLES: { value: ButtonStyle; label: string; swatch: string }[] = [
   { value: "PRIMARY", label: "Blau", swatch: "bg-[#5865f2]" },
@@ -37,21 +40,13 @@ const STYLES: { value: ButtonStyle; label: string; swatch: string }[] = [
 ];
 
 const COOLDOWNS = [
-  { value: "0", label: "Keine Wartezeit" },
+  { value: "0", label: "Limit ist fest" },
   { value: "5", label: "5 Minuten" },
   { value: "30", label: "30 Minuten" },
   { value: "60", label: "1 Stunde" },
   { value: "360", label: "6 Stunden" },
   { value: "1440", label: "1 Tag" },
   { value: "10080", label: "1 Woche" },
-];
-
-const MAX_OPEN = [
-  { value: "1", label: "1 offenes Ticket" },
-  { value: "2", label: "2 offene Tickets" },
-  { value: "3", label: "3 offene Tickets" },
-  { value: "5", label: "5 offene Tickets" },
-  { value: "0", label: "Unbegrenzt" },
 ];
 
 function defaultWelcome(): MessagePayload {
@@ -161,7 +156,15 @@ export function CategoryEditor({
     })),
   };
 
-  const save = () =>
+  const validation = useValidation({
+    name: !draft.name.trim() ? "Die Kategorie braucht einen Namen." : undefined,
+    maxOpen: !validOpenLimit(draft.maxOpen) ? `Trag eine Zahl von 1 bis ${MAX_OPEN_LIMIT} ein.` : undefined,
+    ...formErrors(draft.fields),
+    ...(draft.welcome ? prefixed("welcome", payloadErrors(draft.welcome)) : {}),
+  });
+
+  const save = () => {
+    if (!validation.check()) return;
     startTransition(async () => {
       const result = await saveCategory(
         guildId,
@@ -181,6 +184,7 @@ export function CategoryEditor({
         toast.error(result.message, { description: result.errors?.join("\n") });
       }
     });
+  };
 
   return (
     <div className="space-y-6 pb-24">
@@ -196,7 +200,7 @@ export function CategoryEditor({
                 guild={guildInfo}
               />
             </Field>
-            <Field label="Name" count={draft.name.length} max={80}>
+            <Field label="Name" count={draft.name.length} max={80} required error={validation.error("name")}>
               <Input
                 value={draft.name}
                 onChange={(event) => set({ name: event.target.value })}
@@ -281,15 +285,19 @@ export function CategoryEditor({
               placeholder="{category}-{number}"
             />
           </Field>
-          <Field label="Offene Tickets pro Person" custom>
-            <SelectMenu
-              value={String(draft.maxOpen)}
-              onChange={(value) => set({ maxOpen: Number(value) })}
-              options={MAX_OPEN}
-              ariaLabel="Offene Tickets"
-            />
+          <Field
+            label="Offene Tickets pro Person"
+            hint="Trag eine beliebige Zahl ein oder wähle „Unbegrenzt“."
+            custom
+            error={validation.error("maxOpen")}
+          >
+            <OpenLimit value={draft.maxOpen} onChange={(maxOpen) => set({ maxOpen })} />
           </Field>
-          <Field label="Wartezeit bis zum nächsten Ticket" custom>
+          <Field
+            label="Weiteres Ticket trotz Limit erlauben nach"
+            hint="Gilt nur, wenn das Limit erreicht ist, und zählt ab der Erstellung des letzten offenen Tickets. Sobald eins geschlossen wird, entfällt die Wartezeit."
+            custom
+          >
             <SelectMenu
               value={String(draft.cooldownMinutes)}
               onChange={(value) => set({ cooldownMinutes: Number(value) })}
@@ -364,10 +372,11 @@ export function CategoryEditor({
           description="Optionaler Hinweis, den die Person bestätigen muss, z. B. „Hast du schon in die FAQ geschaut?“"
         />
         <CardBody>
-          <Field label="Hinweistext" count={draft.confirmText?.length ?? 0} max={2000}>
-            <Textarea
+          <Field label="Hinweistext" count={draft.confirmText?.length ?? 0} max={2000} custom>
+            <MarkdownTextarea
               value={draft.confirmText ?? ""}
-              onChange={(event) => set({ confirmText: event.target.value || null })}
+              onChange={(confirmText) => set({ confirmText: confirmText || null })}
+              aria-label="Hinweistext"
               maxLength={2000}
               placeholder="Leer lassen, um das Ticket ohne Rückfrage zu öffnen"
             />
@@ -395,7 +404,13 @@ export function CategoryEditor({
               />
             </Field>
           )}
-          <FormBuilder fields={draft.fields} onChange={(fields) => set({ fields })} emojis={emojis} guild={guildInfo} />
+          <FormBuilder
+            fields={draft.fields}
+            onChange={(fields) => set({ fields })}
+            emojis={emojis}
+            guild={guildInfo}
+            error={validation.error}
+          />
         </CardBody>
       </Card>
 
@@ -415,7 +430,11 @@ export function CategoryEditor({
           </div>
           {draft.application && (
             <>
-              <Field label="Rolle bei Annahme (optional)" custom>
+              <Field
+                label="Rolle bei Annahme"
+                hint="Wird beim Annehmen in Discord vorausgewählt. Das Team kann dort auch andere oder mehrere Rollen wählen."
+                custom
+              >
                 <SelectMenu
                   value={draft.acceptRoleId ?? ""}
                   onChange={(value) => set({ acceptRoleId: value || null })}
@@ -433,18 +452,20 @@ export function CategoryEditor({
                 />
               </Field>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="DM bei Annahme" count={draft.acceptMessage?.length ?? 0} max={1000}>
-                  <Textarea
+                <Field label="DM bei Annahme" count={draft.acceptMessage?.length ?? 0} max={1000} custom>
+                  <MarkdownTextarea
                     value={draft.acceptMessage ?? ""}
-                    onChange={(event) => set({ acceptMessage: event.target.value || null })}
+                    onChange={(acceptMessage) => set({ acceptMessage: acceptMessage || null })}
+                    aria-label="DM bei Annahme"
                     maxLength={1000}
                     placeholder="🎉 Deine Bewerbung auf **{server}** wurde angenommen!"
                   />
                 </Field>
-                <Field label="DM bei Ablehnung" count={draft.denyMessage?.length ?? 0} max={1000}>
-                  <Textarea
+                <Field label="DM bei Ablehnung" count={draft.denyMessage?.length ?? 0} max={1000} custom>
+                  <MarkdownTextarea
                     value={draft.denyMessage ?? ""}
-                    onChange={(event) => set({ denyMessage: event.target.value || null })}
+                    onChange={(denyMessage) => set({ denyMessage: denyMessage || null })}
+                    aria-label="DM bei Ablehnung"
                     maxLength={1000}
                     placeholder="Deine Bewerbung auf **{server}** wurde leider abgelehnt."
                   />
@@ -477,7 +498,13 @@ export function CategoryEditor({
                 description="Aus: Der Bot nutzt die Standard-Begrüßung aus der Vorschau."
               />
             </div>
-            {draft.welcome && <MessageEditor value={draft.welcome} onChange={(welcome) => set({ welcome })} />}
+            {draft.welcome && (
+              <MessageEditor
+                value={draft.welcome}
+                onChange={(welcome) => set({ welcome })}
+                error={(key) => validation.error(`welcome.${key}`)}
+              />
+            )}
           </CardBody>
         </Card>
         <div className="xl:sticky xl:top-24 xl:self-start">
@@ -504,7 +531,7 @@ export function CategoryEditor({
           <Button type="button" variant="ghost" onClick={() => router.push(`/servers/${guildId}/tickets/categories`)}>
             Abbrechen
           </Button>
-          <Button type="button" onClick={save} disabled={pending || !draft.name.trim()}>
+          <Button type="button" onClick={save} disabled={pending}>
             <Save />
             {pending ? "Wird gespeichert…" : category ? "Speichern" : "Kategorie erstellen"}
           </Button>

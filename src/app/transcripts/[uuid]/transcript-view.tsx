@@ -473,12 +473,7 @@ export function TranscriptView({ transcript }: { transcript: Transcript }) {
               </div>
             )}
 
-            <p className="text-xs text-[#6d6f78]">
-              Ticket-ID {ticket.uuid}
-              {transcript.hiddenInternal > 0 &&
-                !canSeeInternal &&
-                ` · ${transcript.hiddenInternal} interne Notizen ausgeblendet`}
-            </p>
+            <p className="text-xs text-[#6d6f78]">Ticket-ID {ticket.uuid}</p>
           </div>
         </aside>
 

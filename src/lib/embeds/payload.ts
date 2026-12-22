@@ -148,3 +148,45 @@ export function totalLength(payload: MessagePayload) {
     0,
   );
 }
+
+function hasContent(embed: Embed) {
+  return Boolean(
+    embed.title?.trim() ||
+    embed.description?.trim() ||
+    embed.author?.name?.trim() ||
+    embed.footer?.text?.trim() ||
+    embed.image?.url?.trim() ||
+    embed.thumbnail?.url?.trim() ||
+    (embed.fields ?? []).length > 0,
+  );
+}
+
+function badUrl(value: string | undefined) {
+  const text = value?.trim();
+  return text ? !/^https?:\/\/\S+$/i.test(text) : false;
+}
+
+export function payloadErrors(payload: MessagePayload) {
+  const errors: Record<string, string | undefined> = {};
+  const embeds = payload.embeds ?? [];
+  if (!payload.content?.trim() && !embeds.some(hasContent)) {
+    errors.content = "Die Nachricht ist leer: Schreib einen Text oder fülle ein Embed aus.";
+  }
+  embeds.forEach((embed, index) => {
+    const at = `embed.${index}`;
+    if (!hasContent(embed) && payload.content?.trim()) errors[at] = `Embed ${index + 1} ist leer.`;
+    if (badUrl(embed.url)) errors[`${at}.url`] = "Der Link muss mit https:// beginnen.";
+    if (badUrl(embed.author?.icon_url)) errors[`${at}.authorIcon`] = "Die Bild-URL muss mit https:// beginnen.";
+    if (badUrl(embed.image?.url)) errors[`${at}.image`] = "Die Bild-URL muss mit https:// beginnen.";
+    if (badUrl(embed.thumbnail?.url)) errors[`${at}.thumbnail`] = "Die Bild-URL muss mit https:// beginnen.";
+    if (badUrl(embed.footer?.icon_url)) errors[`${at}.footerIcon`] = "Die Bild-URL muss mit https:// beginnen.";
+    (embed.fields ?? []).forEach((field, fieldIndex) => {
+      if (!field.name.trim()) errors[`${at}.field.${fieldIndex}.name`] = `Feld ${fieldIndex + 1} braucht einen Namen.`;
+      if (!field.value.trim()) errors[`${at}.field.${fieldIndex}.value`] = `Feld ${fieldIndex + 1} braucht einen Wert.`;
+    });
+  });
+  if (totalLength(payload) > LIMITS.total) {
+    errors.total = `Alle Embeds zusammen dürfen höchstens ${LIMITS.total} Zeichen haben.`;
+  }
+  return errors;
+}

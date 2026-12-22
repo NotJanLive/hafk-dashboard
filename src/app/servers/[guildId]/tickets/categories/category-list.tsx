@@ -1,13 +1,14 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ClipboardList, FolderKanban, Pencil, Sparkles, Trash2, UserCheck } from "lucide-react";
+import { ArrowDown, ArrowUp, ClipboardList, FolderKanban, Pencil, Sparkles, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonClasses } from "@/components/ui/button";
+import { buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { DeleteButton } from "@/components/ui/delete-button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { EmojiValue } from "@/components/ui/emoji-picker";
 import type { TicketCategory } from "@/lib/bot-api/types";
@@ -30,9 +31,9 @@ export function CategoryList({ guildId, categories }: { guildId: string; categor
     });
   };
 
-  const remove = () => {
-    if (!deleting) return;
-    const category = deleting;
+  const remove = (target: TicketCategory | null = deleting) => {
+    if (!target) return;
+    const category = target;
     startTransition(async () => {
       const result = await deleteCategory(guildId, category.id);
       if (result.ok) {
@@ -123,9 +124,12 @@ export function CategoryList({ guildId, categories }: { guildId: string; categor
               <Pencil />
               Bearbeiten
             </Link>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setDeleting(category)} aria-label="Löschen">
-              <Trash2 />
-            </Button>
+            <DeleteButton
+              label="Löschen"
+              disabled={pending}
+              onAsk={() => setDeleting(category)}
+              onDirect={() => remove(category)}
+            />
           </div>
         </Card>
       ))}
@@ -138,7 +142,7 @@ export function CategoryList({ guildId, categories }: { guildId: string; categor
         confirmLabel="Löschen"
         danger
         pending={pending}
-        onConfirm={remove}
+        onConfirm={() => remove()}
       />
     </div>
   );

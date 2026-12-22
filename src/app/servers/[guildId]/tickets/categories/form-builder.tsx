@@ -15,16 +15,16 @@ import {
   Plus,
   Shield,
   SquareCheck,
-  Trash2,
   Type,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmojiPicker } from "@/components/ui/emoji-picker";
 import { Field, Input } from "@/components/ui/field";
+import { RemoveButton } from "@/components/ui/remove-button";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { Switch } from "@/components/ui/switch";
 import type { FieldType, FormField, GuildEmoji } from "@/lib/bot-api/types";
+import { cn } from "@/lib/utils";
 
 export const MAX_FIELDS = 25;
 const PER_PAGE = 5;
@@ -50,6 +50,24 @@ export const FIELD_TYPES: { value: FieldType; label: string; description: string
 const OPTION_TYPES: FieldType[] = ["SELECT", "RADIO", "CHECKBOXES"];
 const MULTI_TYPES: FieldType[] = ["SELECT", "CHECKBOXES", "USER", "ROLE", "CHANNEL", "FILE"];
 const PLACEHOLDER_TYPES: FieldType[] = ["SHORT", "PARAGRAPH", "SELECT", "USER", "ROLE", "CHANNEL"];
+
+type ErrorLookup = (key: string) => string | undefined;
+
+export function formErrors(fields: FormField[]) {
+  const errors: Record<string, string | undefined> = {};
+  fields.forEach((field, index) => {
+    if (!field.label.trim()) errors[`form.${index}.label`] = `Frage ${index + 1} braucht einen Text.`;
+    if (OPTION_TYPES.includes(field.type)) {
+      if (field.options.length === 0)
+        errors[`form.${index}.options`] = `Frage ${index + 1} braucht mindestens eine Auswahl.`;
+      field.options.forEach((option, optionIndex) => {
+        if (!option.label.trim())
+          errors[`form.${index}.option.${optionIndex}`] = `Option ${optionIndex + 1} von Frage ${index + 1} ist leer.`;
+      });
+    }
+  });
+  return errors;
+}
 
 export function emptyField(type: FieldType): FormField {
   return {
@@ -90,6 +108,7 @@ function FieldEditor({
   onChange,
   onMove,
   onRemove,
+  error,
 }: {
   field: FormField;
   index: number;
@@ -99,7 +118,9 @@ function FieldEditor({
   onChange: (field: FormField) => void;
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
+  error: ErrorLookup;
 }) {
+  const at = (key: string) => error(`form.${index}${key}`);
   const type = FIELD_TYPES.find((candidate) => candidate.value === field.type) ?? FIELD_TYPES[0]!;
   const set = (patch: Partial<FormField>) => onChange({ ...field, ...patch });
   const usesOptions = OPTION_TYPES.includes(field.type);
@@ -151,13 +172,19 @@ function FieldEditor({
         >
           <ArrowDown />
         </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label="Frage entfernen">
-          <Trash2 />
-        </Button>
+        <RemoveButton
+          label="Frage entfernen"
+          title={`Frage ${index + 1} entfernen?`}
+          description={
+            field.label.trim() ? `„${field.label.trim()}“ und alle Einstellungen dazu gehen verloren.` : undefined
+          }
+          confirmLabel="Entfernen"
+          onRemove={onRemove}
+        />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Frage" count={field.label.length} max={45}>
+        <Field label="Frage" count={field.label.length} max={45} required error={at(".label")}>
           <Input
             value={field.label}
             onChange={(event) => set({ label: event.target.value })}
@@ -240,8 +267,12 @@ function FieldEditor({
 
       {usesOptions && (
         <div className="mt-4 space-y-2">
-          <p className="text-[13px] font-semibold text-muted">
+          <p
+            data-invalid={at(".options") ? "true" : undefined}
+            className={cn("text-[13px] font-semibold", at(".options") ? "text-danger" : "text-muted")}
+          >
             Auswahlmöglichkeiten ({field.options.length}/{maxOptions(field.type)})
+            {at(".options") && <span className="ml-2">{at(".options")}</span>}
           </p>
           {field.options.map((option, optionIndex) => (
             <div key={optionIndex} className="flex flex-wrap items-center gap-2">
@@ -259,6 +290,7 @@ function FieldEditor({
                 />
               )}
               <Input
+                data-invalid={at(`.option.${optionIndex}`) ? "true" : undefined}
                 value={option.label}
                 onChange={(event) =>
                   set({
@@ -284,15 +316,12 @@ function FieldEditor({
                 placeholder="Beschreibung (optional)"
                 className="min-w-40 flex-1"
               />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => set({ options: field.options.filter((_, i) => i !== optionIndex) })}
-                aria-label="Option entfernen"
-              >
-                <X />
-              </Button>
+              <RemoveButton
+                label="Option entfernen"
+                title={`Option ${optionIndex + 1} entfernen?`}
+                confirmLabel="Entfernen"
+                onRemove={() => set({ options: field.options.filter((_, i) => i !== optionIndex) })}
+              />
             </div>
           ))}
           <Button
@@ -324,11 +353,13 @@ export function FormBuilder({
   onChange,
   emojis,
   guild,
+  error = () => undefined,
 }: {
   fields: FormField[];
   onChange: (fields: FormField[]) => void;
   emojis: GuildEmoji[];
   guild: { name: string; iconUrl: string | null };
+  error?: ErrorLookup;
 }) {
   const pages = Math.ceil(fields.length / PER_PAGE);
 
@@ -361,6 +392,7 @@ export function FormBuilder({
             total={fields.length}
             emojis={emojis}
             guild={guild}
+            error={error}
             onChange={(next) => onChange(fields.map((current, i) => (i === index ? next : current)))}
             onMove={(direction) => move(index, direction)}
             onRemove={() => onChange(fields.filter((_, i) => i !== index))}

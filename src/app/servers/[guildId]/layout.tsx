@@ -14,6 +14,7 @@ export default async function GuildLayout(props: LayoutProps<"/servers/[guildId]
         <Sidebar
           guild={{ id: guild.id, name: guild.name, iconUrl: guild.iconUrl }}
           setupCompleted={settings.setupCompleted}
+          permissions={guild.permissions}
         />
         <main className="min-w-0 flex-1 px-4 py-8 md:px-8 md:py-10">
           <div className="mx-auto max-w-5xl">{props.children}</div>

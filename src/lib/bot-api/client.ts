@@ -32,6 +32,11 @@ import type {
   ResetResult,
   SentMessage,
   Settings,
+  DashboardPermissions,
+  DiscordThread,
+  RolePermissions,
+  StatsPeriod,
+  WelcomeSettings,
 } from "@/lib/bot-api/types";
 
 export class BotApiError extends Error {
@@ -130,7 +135,13 @@ export const botApi = {
     send: (
       guildId: string,
       userId: string,
-      body: { channelId: string; label: string | null; payload: MessagePayload },
+      body: {
+        channelId: string;
+        threadId: string | null;
+        postTitle: string | null;
+        label: string | null;
+        payload: MessagePayload;
+      },
     ) => request<SentMessage>(`/guilds/${id(guildId)}/embeds/messages`, { method: "POST", actingUser: userId, body }),
     edit: (
       guildId: string,
@@ -148,17 +159,23 @@ export const botApi = {
         method: "DELETE",
         actingUser: userId,
       }),
+    threads: (guildId: string, userId: string, channelId: string) =>
+      request<DiscordThread[]>(`/guilds/${id(guildId)}/embeds/threads/${id(channelId)}`, { actingUser: userId }),
     templates: (guildId: string, userId: string) =>
       request<EmbedTemplate[]>(`/guilds/${id(guildId)}/embeds/templates`, { actingUser: userId }),
     getTemplate: (guildId: string, userId: string, templateId: string) =>
       request<EmbedTemplate>(`/guilds/${id(guildId)}/embeds/templates/${id(templateId)}`, { actingUser: userId }),
-    createTemplate: (guildId: string, userId: string, body: { name: string; payload: MessagePayload }) =>
+    createTemplate: (
+      guildId: string,
+      userId: string,
+      body: { name: string; payload: MessagePayload; shared: boolean },
+    ) =>
       request<EmbedTemplate>(`/guilds/${id(guildId)}/embeds/templates`, { method: "POST", actingUser: userId, body }),
     updateTemplate: (
       guildId: string,
       userId: string,
       templateId: string,
-      body: { name: string; payload: MessagePayload },
+      body: { name: string; payload: MessagePayload; shared: boolean | null },
     ) =>
       request<EmbedTemplate>(`/guilds/${id(guildId)}/embeds/templates/${id(templateId)}`, {
         method: "PUT",
@@ -255,8 +272,10 @@ export const botApi = {
       }
       return request<TicketPage>(`/guilds/${id(guildId)}/tickets?${params}`, { actingUser: userId });
     },
-    stats: (guildId: string, userId: string) =>
-      request<TicketStats>(`/guilds/${id(guildId)}/tickets/stats`, { actingUser: userId }),
+    stats: (guildId: string, userId: string, period: StatsPeriod = "all") =>
+      request<TicketStats>(`/guilds/${id(guildId)}/tickets/stats?period=${id(period)}`, { actingUser: userId }),
+    remove: (guildId: string, userId: string, ticketId: string) =>
+      request<void>(`/guilds/${id(guildId)}/tickets/${id(ticketId)}`, { method: "DELETE", actingUser: userId }),
     close: (guildId: string, userId: string, ticketId: string, reason: string | null) =>
       request<void>(`/guilds/${id(guildId)}/tickets/${id(ticketId)}/close`, {
         method: "POST",
@@ -317,6 +336,29 @@ export const botApi = {
       request<void>(`/guilds/${id(guildId)}/tickets/blacklist/${id(type)}/${id(targetId)}`, {
         method: "DELETE",
         actingUser: userId,
+      }),
+  },
+
+  permissions: (guildId: string, userId: string) =>
+    request<DashboardPermissions>(`/guilds/${id(guildId)}/permissions`, { actingUser: userId }),
+
+  updatePermissions: (guildId: string, userId: string, roles: RolePermissions[]) =>
+    request<DashboardPermissions>(`/guilds/${id(guildId)}/permissions`, {
+      method: "PUT",
+      actingUser: userId,
+      body: { roles },
+    }),
+
+  welcome: {
+    get: (guildId: string, userId: string) =>
+      request<WelcomeSettings>(`/guilds/${id(guildId)}/welcome`, { actingUser: userId }),
+    update: (guildId: string, userId: string, body: WelcomeSettings) =>
+      request<WelcomeSettings>(`/guilds/${id(guildId)}/welcome`, { method: "PUT", actingUser: userId, body }),
+    test: (guildId: string, userId: string, kind: "join" | "leave" | "dm", settings: WelcomeSettings) =>
+      request<void>(`/guilds/${id(guildId)}/welcome/test`, {
+        method: "POST",
+        actingUser: userId,
+        body: { kind, settings },
       }),
   },
 

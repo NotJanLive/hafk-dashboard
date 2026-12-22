@@ -1,11 +1,13 @@
 "use client";
 
-import { ArrowUpRight, Ban, Flag, Trash2 } from "lucide-react";
+import { ArrowUpRight, Ban, Flag } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { ConfirmDialog, Dialog, DialogBody, DialogFooter } from "@/components/ui/dialog";
+import { DeleteButton } from "@/components/ui/delete-button";
+import { DeleteMessageDialog } from "@/components/ui/delete-message-dialog";
+import { ConfirmDialog } from "@/components/ui/dialog";
 import type { Poll } from "@/lib/bot-api/types";
 import { closePoll, deletePoll } from "./actions";
 
@@ -68,15 +70,12 @@ export function PollActions({
           <span className="hidden sm:inline">Abbrechen</span>
         </Button>
       )}
-      <Button
-        size="sm"
-        variant="ghost"
-        onClick={() => setDialog("delete")}
+      <DeleteButton
+        label="Umfrage löschen"
         disabled={pending}
-        aria-label="Umfrage löschen"
-      >
-        <Trash2 />
-      </Button>
+        onAsk={() => setDialog("delete")}
+        onDirect={() => remove(true)}
+      />
 
       <ConfirmDialog
         open={dialog === "close"}
@@ -97,30 +96,16 @@ export function PollActions({
         pending={pending}
         onConfirm={() => close(true)}
       />
-      <Dialog
+      <DeleteMessageDialog
         open={dialog === "delete"}
         onClose={() => setDialog(null)}
         title="Umfrage löschen?"
         description="Die Umfrage und alle Stimmen werden endgültig gelöscht."
-      >
-        <DialogBody className="text-sm text-muted">
-          Soll die Nachricht in Discord mitgelöscht werden? Wenn du sie behältst, bleibt sie ohne Buttons als Erinnerung
-          stehen.
-        </DialogBody>
-        <DialogFooter>
-          <Button type="button" variant="ghost" onClick={() => setDialog(null)}>
-            Abbrechen
-          </Button>
-          {poll.messageId && (
-            <Button type="button" variant="secondary" onClick={() => remove(false)} disabled={pending}>
-              Behalten
-            </Button>
-          )}
-          <Button type="button" variant="danger" onClick={() => remove(true)} disabled={pending}>
-            {poll.messageId ? "Mitlöschen" : "Löschen"}
-          </Button>
-        </DialogFooter>
-      </Dialog>
+        hint="Soll die Nachricht auch in Discord gelöscht werden? Wenn du sie behältst, bleibt sie ohne Buttons als Erinnerung stehen."
+        hasMessage={Boolean(poll.messageId)}
+        pending={pending}
+        onDelete={remove}
+      />
     </div>
   );
 }

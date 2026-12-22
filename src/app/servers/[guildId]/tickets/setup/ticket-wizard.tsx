@@ -13,7 +13,6 @@ import {
   PartyPopper,
   Plus,
   SlidersHorizontal,
-  Trash2,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -25,6 +24,7 @@ import { Button, buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { CategorySelect, ChannelSelect } from "@/components/ui/channel-select";
 import { type Choice, ChoiceGrid } from "@/components/ui/choice-grid";
+import { RemoveButton } from "@/components/ui/remove-button";
 import { EmojiPicker, EmojiValue } from "@/components/ui/emoji-picker";
 import { Field, Input } from "@/components/ui/field";
 import { RolePicker } from "@/components/ui/role-picker";
@@ -110,9 +110,13 @@ function DraftEditor({
           </span>
           <ChevronDown className={cn("size-5 shrink-0 text-faint transition-transform", expanded && "rotate-180")} />
         </button>
-        <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label="Kategorie entfernen">
-          <Trash2 />
-        </Button>
+        <RemoveButton
+          label="Kategorie entfernen"
+          title={`„${draft.name.trim() || "Neue Kategorie"}“ entfernen?`}
+          description="Alle Eingaben zu dieser Kategorie gehen verloren."
+          confirmLabel="Entfernen"
+          onRemove={onRemove}
+        />
       </div>
 
       {expanded && (

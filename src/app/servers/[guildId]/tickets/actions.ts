@@ -36,6 +36,14 @@ const settingsInput = z.object({
   dmOnClose: z.boolean(),
   creatorTranscript: z.boolean(),
   retentionDays: z.number().int().min(1).max(3650).nullable(),
+  inactivityHours: z
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 30)
+    .nullable(),
+  inactivityCloseHours: z.number().int().min(1).max(336).nullable(),
+  inactivityMessage: text(1000),
   staff: z.array(target).max(50),
   transcriptViewers: z.array(target).max(50),
 });
@@ -63,7 +71,7 @@ const categoryInput = z.object({
   welcome: payload.nullable(),
   confirmText: text(2000),
   formTitle: text(45),
-  maxOpen: z.number().int().min(0).max(10),
+  maxOpen: z.number().int().min(0).max(9999),
   cooldownMinutes: z
     .number()
     .int()
@@ -224,6 +232,11 @@ export async function closeTicket(guildId: string, ticketId: string, reason: str
   return run(guildId, (userId) => botApi.tickets.close(guildId, userId, ticketId, cleaned));
 }
 
+export async function deleteTicket(guildId: string, ticketId: string): Promise<ActionResult> {
+  if (!numericId.safeParse(ticketId).success) return { ok: false, message: "Ungültiges Ticket." };
+  return run(guildId, (userId) => botApi.tickets.remove(guildId, userId, ticketId));
+}
+
 export async function addBlacklist(guildId: string, input: BlacklistInput): Promise<ActionResult> {
   const parsed = blacklistInput.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
@@ -258,7 +271,7 @@ const setupInput = z.object({
         description: text(100),
         buttonStyle: z.enum(["PRIMARY", "SECONDARY", "SUCCESS", "DANGER"]),
         application: z.boolean(),
-        maxOpen: z.number().int().min(0).max(10),
+        maxOpen: z.number().int().min(0).max(9999),
         cooldownMinutes: z
           .number()
           .int()

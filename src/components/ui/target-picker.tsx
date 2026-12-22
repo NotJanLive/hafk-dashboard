@@ -84,7 +84,10 @@ export function TargetPicker({
 
   return (
     <div ref={ref} className="relative">
-      <div className="flex min-h-12 flex-wrap items-center gap-2 rounded-xl border border-border-strong bg-surface-2 p-2">
+      <div
+        data-control
+        className="flex min-h-12 flex-wrap items-center gap-2 rounded-xl border border-border-strong bg-surface-2 p-2"
+      >
         {value.map((target) => {
           const role = target.type === "ROLE" ? byId.get(target.id) : null;
           return (

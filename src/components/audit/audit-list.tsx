@@ -15,11 +15,19 @@ export function AuditList({ entries, channels, roles }: { entries: AuditEntry[];
         const SourceIcon = fromDashboard ? LayoutDashboard : MessageSquare;
         return (
           <li key={entry.id} className="flex gap-4 py-4 first:pt-0 last:pb-0">
-            <span
-              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-3 text-muted"
-              title={fromDashboard ? "Über das Dashboard" : "Über Discord"}
-            >
-              <SourceIcon className="size-4" />
+            <span className="relative size-9 shrink-0" title={fromDashboard ? "Über das Dashboard" : "Über Discord"}>
+              {entry.userAvatarUrl ? (
+                <img src={entry.userAvatarUrl} alt="" className="size-9 rounded-full" />
+              ) : (
+                <span className="flex size-9 items-center justify-center rounded-full bg-surface-3 text-muted">
+                  <SourceIcon className="size-4" />
+                </span>
+              )}
+              {entry.userAvatarUrl && (
+                <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full bg-surface-3 text-muted ring-2 ring-surface">
+                  <SourceIcon className="size-3" />
+                </span>
+              )}
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-sm">
@@ -32,7 +40,7 @@ export function AuditList({ entries, channels, roles }: { entries: AuditEntry[];
               <ul className="mt-1 space-y-0.5 text-sm text-muted">
                 {entry.summary.split("\n").map((line, index) => (
                   <li key={index}>
-                    <MentionText text={line} channels={channels} roles={roles} />
+                    <MentionText text={line} channels={channels} roles={roles} users={entry.users} />
                   </li>
                 ))}
               </ul>

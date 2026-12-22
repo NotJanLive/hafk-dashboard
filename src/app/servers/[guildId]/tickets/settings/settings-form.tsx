@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardFooter, CardHeader } from "@/components/ui/card";
 import { ChannelSelect } from "@/components/ui/channel-select";
+import { MarkdownTextarea } from "@/components/embeds/markdown-textarea";
 import { Field, Input } from "@/components/ui/field";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { Switch } from "@/components/ui/switch";
@@ -22,6 +23,26 @@ const DELAYS = [0, 5, 10, 30, 60, 120, 300].map((seconds) => ({
         ? `${seconds} Sekunden`
         : `${seconds / 60} Minute${seconds === 60 ? "" : "n"}`,
 }));
+
+const INACTIVITY = [
+  { value: "", label: "Aus" },
+  { value: "12", label: "12 Stunden" },
+  { value: "24", label: "1 Tag" },
+  { value: "48", label: "2 Tage" },
+  { value: "72", label: "3 Tage" },
+  { value: "168", label: "1 Woche" },
+];
+
+const INACTIVITY_CLOSE = [
+  { value: "", label: "Nicht automatisch schließen" },
+  { value: "12", label: "12 Stunden danach" },
+  { value: "24", label: "1 Tag danach" },
+  { value: "48", label: "2 Tage danach" },
+  { value: "72", label: "3 Tage danach" },
+];
+
+const DEFAULT_INACTIVITY =
+  "Hey {user}, in diesem Ticket ist seit {hours} Stunden nichts mehr passiert. Brauchst du noch Hilfe? Dann schreib einfach eine Nachricht.";
 
 const RETENTION = [
   { value: "", label: "Unbegrenzt aufbewahren" },
@@ -101,12 +122,12 @@ export function TicketSettingsForm({
           <Switch
             checked={draft.creatorTranscript}
             onChange={(creatorTranscript) => set({ creatorTranscript })}
-            label="Ersteller sehen ihr eigenes Transkript"
-            description="Der Link kommt mit der Abschluss-Nachricht per DM. Interne Team-Notizen bleiben für sie unsichtbar."
+            label="Teilnehmer sehen das Transkript ihres Tickets"
+            description="Ersteller, hinzugefügte Personen und alle, die im Ticket geschrieben haben, sehen es nach dem Login. Interne Team-Notizen bleiben für sie unsichtbar."
           />
           <Field
             label="Aufbewahrung"
-            hint="Ältere geschlossene Tickets werden samt Dateien automatisch gelöscht."
+            hint="Ältere geschlossene Tickets werden samt Dateien automatisch gelöscht. Einzelne Tickets kannst du in der Übersicht auch von Hand löschen."
             custom
           >
             <SelectMenu
@@ -145,6 +166,59 @@ export function TicketSettingsForm({
             label="Team-Notizen"
             description="Ein privater Thread im Ticket, den nur das Team sieht. Die Notizen landen als interne Nachrichten im Transkript."
           />
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Inaktivität"
+          description="Erinnert im Ticket, wenn eine Zeit lang niemand geschrieben hat. Jede neue Nachricht setzt den Zähler zurück."
+        />
+        <CardBody className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Erinnern nach" custom>
+              <SelectMenu
+                value={draft.inactivityHours === null ? "" : String(draft.inactivityHours)}
+                onChange={(value) =>
+                  set({
+                    inactivityHours: value ? Number(value) : null,
+                    inactivityCloseHours: value ? draft.inactivityCloseHours : null,
+                  })
+                }
+                options={INACTIVITY}
+                ariaLabel="Erinnern nach"
+              />
+            </Field>
+            <Field
+              label="Danach automatisch schließen"
+              hint="Mit Buttons zum Offenlassen. Eine Antwort bricht das Schließen ab."
+              custom
+            >
+              <SelectMenu
+                value={draft.inactivityCloseHours === null ? "" : String(draft.inactivityCloseHours)}
+                onChange={(value) => set({ inactivityCloseHours: value ? Number(value) : null })}
+                options={INACTIVITY_CLOSE}
+                ariaLabel="Automatisch schließen"
+              />
+            </Field>
+          </div>
+          {draft.inactivityHours !== null && (
+            <Field
+              label="Nachricht"
+              hint="Platzhalter: {user} (Ersteller), {hours} (Stunden ohne Aktivität), {ticket} (Nummer)."
+              count={(draft.inactivityMessage ?? "").length}
+              max={1000}
+              custom
+            >
+              <MarkdownTextarea
+                maxLength={1000}
+                value={draft.inactivityMessage ?? ""}
+                placeholder={DEFAULT_INACTIVITY}
+                onChange={(inactivityMessage) => set({ inactivityMessage: inactivityMessage || null })}
+                aria-label="Inaktivitätsnachricht"
+              />
+            </Field>
+          )}
         </CardBody>
       </Card>
 
@@ -225,7 +299,7 @@ export function TicketSettingsForm({
               onChange={(ratingsEnabled) => set({ ratingsEnabled })}
               disabled={!draft.dmOnClose}
               label="Bewertung des Supports"
-              description="Mit 1 bis 5 Sternen und optionalem Kommentar. Zählt für den Bearbeiter des Tickets und erscheint in der Team-Statistik."
+              description="Mit 1 bis 5 Sternen und optionalem Kommentar. Zählt für den Bearbeiter, sonst für das Teammitglied, das am meisten geschrieben hat. Ohne beides landet sie bei den allgemeinen Bewertungen."
             />
           </div>
         </CardBody>

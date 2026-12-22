@@ -222,6 +222,7 @@ export function EmojiPicker({
             aria-haspopup="dialog"
             aria-label={value ? "Emoji ändern" : "Emoji wählen"}
             title={value ? "Emoji ändern" : "Emoji wählen"}
+            data-control
             className="flex size-10 items-center justify-center rounded-[10px] border border-border-strong bg-surface-2 transition-colors hover:border-faint focus:border-primary focus:outline-none"
           >
             {value ? <EmojiValue value={value} /> : <SmilePlus className="size-5 text-faint" />}
@@ -238,7 +239,10 @@ export function EmojiPicker({
           )}
         </div>
       ) : (
-        <div className="flex h-10 items-center rounded-[10px] border border-border-strong bg-surface-2 transition-colors focus-within:border-primary hover:border-faint">
+        <div
+          data-control
+          className="flex h-10 items-center rounded-[10px] border border-border-strong bg-surface-2 transition-colors focus-within:border-primary hover:border-faint"
+        >
           <button
             type="button"
             onClick={() => (open ? setOpen(false) : openPicker())}
