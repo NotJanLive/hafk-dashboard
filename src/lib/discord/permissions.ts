@@ -21,6 +21,10 @@ export const REQUIRED_BOT_PERMISSIONS: Record<string, string> = {
   MANAGE_THREADS: "Threads verwalten",
   CREATE_PRIVATE_THREADS: "Private Threads erstellen",
   MESSAGE_SEND_IN_THREADS: "Nachrichten in Threads senden",
+  VOICE_CONNECT: "Verbinden",
+  VOICE_SPEAK: "Sprechen",
+  VOICE_MOVE_OTHERS: "Mitglieder verschieben",
+  VOICE_MUTE_OTHERS: "Mitglieder stummschalten",
 };
 
 export function missingBotPermissions(granted: string[]) {

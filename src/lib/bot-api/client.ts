@@ -36,6 +36,9 @@ import type {
   DiscordThread,
   RolePermissions,
   StatsPeriod,
+  TempVoiceHub,
+  TempVoiceHubInput,
+  TempVoiceOverview,
   WelcomeSettings,
 } from "@/lib/bot-api/types";
 
@@ -236,7 +239,7 @@ export const botApi = {
     userId: string,
     body: {
       name: string;
-      type: "text" | "category";
+      type: "text" | "voice" | "category";
       parentId: string | null;
       visibility: "PUBLIC" | "READ_ONLY" | "PRIVATE";
       roleIds: string[];
@@ -359,6 +362,29 @@ export const botApi = {
         method: "POST",
         actingUser: userId,
         body: { kind, settings },
+      }),
+  },
+
+  tempVoice: {
+    overview: (guildId: string, userId: string) =>
+      request<TempVoiceOverview>(`/guilds/${id(guildId)}/temp-voice`, { actingUser: userId }),
+    createHub: (guildId: string, userId: string, body: TempVoiceHubInput) =>
+      request<TempVoiceHub>(`/guilds/${id(guildId)}/temp-voice/hubs`, { method: "POST", actingUser: userId, body }),
+    updateHub: (guildId: string, userId: string, hubId: string, body: TempVoiceHubInput) =>
+      request<TempVoiceHub>(`/guilds/${id(guildId)}/temp-voice/hubs/${id(hubId)}`, {
+        method: "PUT",
+        actingUser: userId,
+        body,
+      }),
+    deleteHub: (guildId: string, userId: string, hubId: string, deleteChannel: boolean) =>
+      request<void>(`/guilds/${id(guildId)}/temp-voice/hubs/${id(hubId)}?deleteChannel=${deleteChannel}`, {
+        method: "DELETE",
+        actingUser: userId,
+      }),
+    deleteChannel: (guildId: string, userId: string, channelId: string) =>
+      request<void>(`/guilds/${id(guildId)}/temp-voice/channels/${id(channelId)}`, {
+        method: "DELETE",
+        actingUser: userId,
       }),
   },
 

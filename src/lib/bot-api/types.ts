@@ -49,7 +49,8 @@ export type Role = {
 };
 
 export type AccessLevel = "NONE" | "VIEW" | "EDIT";
-export type PermissionModule = "embeds" | "reaction-roles" | "tickets" | "polls" | "welcome" | "audit-log";
+export type PermissionModule =
+  "embeds" | "reaction-roles" | "tickets" | "polls" | "welcome" | "temp-voice" | "audit-log";
 
 export type GuildDetail = {
   id: string;
@@ -98,6 +99,46 @@ export type WelcomeSettings = {
   leavePayload: MessagePayload | null;
   ignoreBots: boolean;
   roleIds: string[];
+};
+
+export type TempVoicePrivacy = "PUBLIC" | "LOCKED" | "HIDDEN";
+
+export type TempVoiceHubInput = {
+  channelId: string | null;
+  categoryId: string | null;
+  namePattern: string;
+  userLimit: number;
+  privacy: TempVoicePrivacy;
+  bitrate: number | null;
+  remember: boolean;
+  panel: boolean;
+};
+
+export type TempVoiceHub = Omit<TempVoiceHubInput, "channelId"> & {
+  id: string;
+  channelId: string;
+  channelName: string | null;
+};
+
+export type TempVoiceChannel = {
+  channelId: string;
+  name: string;
+  hubId: string | null;
+  ownerId: string;
+  ownerName: string | null;
+  ownerAvatarUrl: string | null;
+  memberCount: number;
+  userLimit: number;
+  privacy: TempVoicePrivacy;
+  createdAt: string;
+};
+
+export type TempVoiceOverview = {
+  maxHubs: number;
+  maxBitrate: number;
+  missingPermissions: string[];
+  hubs: TempVoiceHub[];
+  channels: TempVoiceChannel[];
 };
 
 export type EmbedAuthor = { name?: string; url?: string; icon_url?: string };

@@ -67,7 +67,7 @@ export type CreateChannelResult = { ok: true; channel: Channel } | { ok: false; 
 const channelInput = z.object({
   guildId: z.string().regex(/^\d{17,20}$/),
   name: z.string().trim().min(1).max(100),
-  type: z.enum(["text", "category"]),
+  type: z.enum(["text", "voice", "category"]),
   visibility: z.enum(["PUBLIC", "READ_ONLY", "PRIVATE"]),
   roleIds: z.array(z.string().regex(/^\d{17,20}$/)).max(25),
   parentId: z
@@ -79,7 +79,7 @@ const channelInput = z.object({
 export async function createDiscordChannel(
   guildId: string,
   name: string,
-  type: "text" | "category",
+  type: "text" | "voice" | "category",
   parentId: string | null,
   visibility: "PUBLIC" | "READ_ONLY" | "PRIVATE" = "PUBLIC",
   roleIds: string[] = [],
@@ -91,7 +91,7 @@ export async function createDiscordChannel(
     const channel = await botApi.createChannel(parsed.data.guildId, user.id, {
       name: parsed.data.name,
       type: parsed.data.type,
-      parentId: parsed.data.type === "text" ? parsed.data.parentId : null,
+      parentId: parsed.data.type === "category" ? null : parsed.data.parentId,
       visibility: parsed.data.visibility,
       roleIds: parsed.data.visibility === "PRIVATE" ? parsed.data.roleIds : [],
     });
@@ -114,6 +114,7 @@ const permissionsSchema = z
         tickets: levelSchema,
         polls: levelSchema,
         welcome: levelSchema,
+        "temp-voice": levelSchema,
         "audit-log": levelSchema,
       }),
     }),

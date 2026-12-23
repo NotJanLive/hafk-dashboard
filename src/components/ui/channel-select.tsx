@@ -17,6 +17,20 @@ const SENDABLE = new Set(["text", "news"]);
 const FORUMS = new Set(["forum", "media"]);
 const CREATE = "__create__";
 
+type ChannelKind = "text" | "voice" | "category";
+
+const DIALOG_TITLES: Record<ChannelKind, string> = {
+  text: "Neuen Kanal erstellen",
+  voice: "Neuen Sprachkanal erstellen",
+  category: "Neue Kategorie erstellen",
+};
+
+const PLACEHOLDERS: Record<ChannelKind, string> = {
+  text: "z. B. support",
+  voice: "z. B. ➕ Kanal erstellen",
+  category: "z. B. Tickets",
+};
+
 export type Visibility = "PUBLIC" | "READ_ONLY" | "PRIVATE";
 export type CreateDefaults = { visibility: Visibility; roleIds?: string[]; hint?: string };
 
@@ -33,7 +47,7 @@ const VISIBILITY: Choice<Visibility>[] = [
 
 type CreateInput = { name: string; parentId: string | null; visibility: Visibility; roleIds: string[] };
 
-function useChannelCreation(channels: Channel[], type: "text" | "category", onCreated: (channelId: string) => void) {
+function useChannelCreation(channels: Channel[], type: ChannelKind, onCreated: (channelId: string) => void) {
   const params = useParams<{ guildId?: string }>();
   const router = useRouter();
   const [created, setCreated] = useState<Channel[]>([]);
@@ -60,8 +74,13 @@ function useChannelCreation(channels: Channel[], type: "text" | "category", onCr
       setCreated((current) => [...current, result.channel]);
       onCreated(result.channel.id);
       setOpen(false);
+      const { name } = result.channel;
       toast.success(
-        type === "category" ? `Kategorie „${result.channel.name}“ erstellt.` : `#${result.channel.name} erstellt.`,
+        type === "category"
+          ? `Kategorie „${name}“ erstellt.`
+          : type === "voice"
+            ? `Sprachkanal „${name}“ erstellt.`
+            : `#${name} erstellt.`,
       );
       router.refresh();
     });
@@ -82,7 +101,7 @@ function CreateDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  type: "text" | "category";
+  type: ChannelKind;
   categories: Channel[];
   roles?: Role[];
   defaults?: CreateDefaults;
@@ -93,7 +112,7 @@ function CreateDialog({
   const [parentId, setParentId] = useState("");
   const [visibility, setVisibility] = useState<Visibility>(defaults?.visibility ?? "PUBLIC");
   const [roleIds, setRoleIds] = useState<string[]>(defaults?.roleIds ?? []);
-  const options = type === "category" ? VISIBILITY.filter((option) => option.value !== "READ_ONLY") : VISIBILITY;
+  const options = type !== "text" ? VISIBILITY.filter((option) => option.value !== "READ_ONLY") : VISIBILITY;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (name.trim()) onCreate({ name: name.trim(), parentId: parentId || null, visibility, roleIds });
@@ -103,7 +122,7 @@ function CreateDialog({
       open={open}
       onClose={onClose}
       size="lg"
-      title={type === "category" ? "Neue Kategorie erstellen" : "Neuen Kanal erstellen"}
+      title={DIALOG_TITLES[type]}
       description={
         defaults?.hint ?? "Der Bot legt ihn direkt in Discord an und setzt die Rechte passend zur Sichtbarkeit."
       }
@@ -117,10 +136,10 @@ function CreateDialog({
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 maxLength={100}
-                placeholder={type === "category" ? "z. B. Tickets" : "z. B. support"}
+                placeholder={PLACEHOLDERS[type]}
               />
             </Field>
-            {type === "text" && (
+            {type !== "category" && (
               <Field label="In Kategorie" custom>
                 <SelectMenu
                   value={parentId}
@@ -174,6 +193,8 @@ export function ChannelSelect({
   roles,
   createDefaults,
   includeForums = false,
+  kind = "text",
+  exclude = [],
 }: {
   channels: Channel[];
   value: string;
@@ -182,21 +203,27 @@ export function ChannelSelect({
   roles?: Role[];
   createDefaults?: CreateDefaults;
   includeForums?: boolean;
+  kind?: "text" | "voice";
+  exclude?: string[];
 }) {
-  const creation = useChannelCreation(channels, "text", onChange);
+  const creation = useChannelCreation(channels, kind, onChange);
   const sorted = [...creation.all].sort((a, b) => a.position - b.position);
   const categories = sorted.filter((channel) => channel.type === "category");
   const sendable = sorted.filter(
-    (channel) => SENDABLE.has(channel.type) || (includeForums && FORUMS.has(channel.type)),
+    (channel) =>
+      !exclude.includes(channel.id) &&
+      (kind === "voice"
+        ? channel.type === "voice"
+        : SENDABLE.has(channel.type) || (includeForums && FORUMS.has(channel.type))),
   );
   const toOption = (channel: Channel, group?: string): SelectMenuOption => ({
     value: channel.id,
     label: FORUMS.has(channel.type) ? `${channel.name} (Forum)` : channel.name,
-    prefix: FORUMS.has(channel.type) ? "▤" : "#",
+    prefix: channel.type === "voice" ? "🔊" : FORUMS.has(channel.type) ? "▤" : "#",
     group,
   });
   const options = [
-    ...(creation.canCreate ? [{ value: CREATE, label: "Neuen Kanal erstellen", prefix: "+" }] : []),
+    ...(creation.canCreate ? [{ value: CREATE, label: DIALOG_TITLES[kind], prefix: "+" }] : []),
     ...sendable.filter((channel) => !channel.parentId).map((channel) => toOption(channel)),
     ...categories.flatMap((category) =>
       sendable.filter((channel) => channel.parentId === category.id).map((channel) => toOption(channel, category.name)),
@@ -217,7 +244,7 @@ export function ChannelSelect({
         key={creation.open ? `open-${(createDefaults?.roleIds ?? []).join(",")}` : "closed"}
         open={creation.open}
         onClose={() => creation.setOpen(false)}
-        type="text"
+        type={kind}
         categories={categories}
         roles={roles}
         defaults={createDefaults}
