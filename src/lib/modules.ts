@@ -73,10 +73,10 @@ export const MODULES: ModuleInfo[] = [
   {
     id: "temp-voice",
     name: "Temp Voice",
-    description: "Eigene Sprachkanäle, die beim Beitreten entstehen",
+    description: "Mitglieder bekommen beim Beitreten einen eigenen Sprachkanal und verwalten ihn selbst",
     icon: Mic,
     tint: "bg-emerald-500/15 text-emerald-400",
-    available: false,
+    available: true,
   },
   {
     id: "levels",
